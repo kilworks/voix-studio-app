@@ -1,0 +1,4 @@
+# The processor server is built with exactly these: newer torch broke Kokoro (no torch.jit.script).
+# pip install -r scripts/cpu-torch.txt --index-url https://download.pytorch.org/whl/cpu
+torch==2.11.0+cpu
+torchaudio==2.11.0+cpu
