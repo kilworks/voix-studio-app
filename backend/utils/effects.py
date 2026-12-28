@@ -15,12 +15,15 @@ Supported effect types:
   - highpass     (high-pass filter)
   - lowpass      (low-pass filter)
   - pitch_shift (semitone pitch shifting)
+  - timbre      (the four sliders of the studio: pitch, depth, speed, brightness)
 """
 
 from __future__ import annotations
 
-import numpy as np
+from itertools import groupby
 from typing import Any, Dict, List, Optional
+
+import numpy as np
 
 from pedalboard import (
     Pedalboard,
@@ -29,9 +32,11 @@ from pedalboard import (
     Compressor,
     Gain,
     HighpassFilter,
+    HighShelfFilter,
     LowpassFilter,
     Delay,
     PitchShift,
+    time_stretch,
 )
 
 
@@ -142,6 +147,17 @@ EFFECT_REGISTRY: Dict[str, Dict[str, Any]] = {
         "description": "Shift pitch up or down by semitones.",
         "params": {
             "semitones": {"default": 0.0, "min": -12.0, "max": 12.0, "step": 0.5, "description": "Semitones to shift"},
+        },
+    },
+    # no "cls": see _timbre. The ranges keep the watermark at 1.0 in every corner (tests/test_timbre.py).
+    "timbre": {
+        "label": "Timbre",
+        "description": "Pitch, depth, speed and brightness of the voice, each without changing the others.",
+        "params": {
+            "pitch": {"default": 0.0, "min": -6.0, "max": 6.0, "step": 0.5, "description": "Lower or higher notes (semitones)"},
+            "depth": {"default": 0.0, "min": -4.0, "max": 4.0, "step": 0.5, "description": "Larger (-) or smaller (+) speaker (semitones)"},
+            "speed": {"default": 1.0, "min": 0.7, "max": 1.4, "step": 0.05, "description": "Speaking speed"},
+            "brightness": {"default": 0.0, "min": -9.0, "max": 9.0, "step": 1.0, "description": "Level of the high sounds (dB)"},
         },
     },
 }
@@ -255,6 +271,42 @@ BUILTIN_PRESETS: Dict[str, Dict[str, Any]] = {
 }
 
 
+BUILTIN_PRESETS.update(
+    deeper={
+        "name": "Deeper",
+        "sort_order": 10,
+        "description": "A lower, larger voice",
+        "effects_chain": [
+            {"type": "timbre", "enabled": True, "params": {"pitch": -2.0, "depth": -2.0, "speed": 1.0, "brightness": 0.0}},
+        ],
+    },
+    brighter={
+        "name": "Brighter",
+        "sort_order": 11,
+        "description": "A clearer, lighter voice",
+        "effects_chain": [
+            {"type": "timbre", "enabled": True, "params": {"pitch": 1.0, "depth": 1.0, "speed": 1.0, "brightness": 4.0}},
+        ],
+    },
+    phone={
+        "name": "Phone",
+        "sort_order": 12,
+        "description": "A voice on the telephone: only the middle sounds are left",
+        # one filter is a gentle slope (6 dB per octave): two on each side cut like a telephone line
+        "effects_chain": [
+            *[{"type": "highpass", "enabled": True, "params": {"cutoff_frequency_hz": 500.0}}] * 2,
+            *[{"type": "lowpass", "enabled": True, "params": {"cutoff_frequency_hz": 2600.0}}] * 2,
+            {
+                "type": "compressor",
+                "enabled": True,
+                "params": {"threshold_db": -20.0, "ratio": 4.0, "attack_ms": 5.0, "release_ms": 80.0},
+            },
+            {"type": "gain", "enabled": True, "params": {"gain_db": 6.0}},
+        ],
+    },
+)
+
+
 def get_available_effects() -> List[Dict[str, Any]]:
     """Return the list of available effect types with their parameter definitions.
 
@@ -339,6 +391,31 @@ def build_pedalboard(effects_chain: List[Dict[str, Any]]) -> Pedalboard:
     return Pedalboard(plugins)
 
 
+def _timbre(audio: np.ndarray, sample_rate: int, params: Dict[str, float]) -> np.ndarray:
+    """The four sliders. ``audio`` is (channels, samples)."""
+    pitch, depth, speed, brightness = (
+        float(params.get(name, definition["default"])) for name, definition in EFFECT_REGISTRY["timbre"]["params"].items()
+    )
+    if pitch or depth or speed != 1:
+        # Reading the sound faster or slower moves notes, resonances and length together; the stretch then puts
+        # the notes and the length back where they are wanted and leaves the resonances: that is the depth.
+        moved = 2 ** (depth / 12)
+        if depth:
+            import soxr
+
+            audio = soxr.resample(audio.T, sample_rate * moved, sample_rate).T
+        audio = time_stretch(
+            np.ascontiguousarray(audio, dtype=np.float32),
+            sample_rate,
+            stretch_factor=speed / moved,
+            pitch_shift_in_semitones=pitch - depth,
+            preserve_formants=True,
+        )
+    if brightness:
+        audio = HighShelfFilter(cutoff_frequency_hz=3000, gain_db=brightness)(audio, sample_rate)
+    return audio
+
+
 def apply_effects(
     audio: np.ndarray,
     sample_rate: int,
@@ -357,15 +434,25 @@ def apply_effects(
     if not effects_chain:
         return audio
 
-    board = build_pedalboard(effects_chain)
-
     # pedalboard expects shape (channels, samples)
     if audio.ndim == 1:
         audio_2d = audio[np.newaxis, :]
     else:
         audio_2d = audio
 
-    processed = board(audio_2d.astype(np.float32), sample_rate)
+    processed = audio_2d.astype(np.float32)
+    active = [effect for effect in effects_chain if effect.get("enabled", True)]
+    for is_timbre, effects in groupby(active, lambda effect: effect["type"] == "timbre"):
+        if is_timbre:
+            for effect in effects:
+                processed = _timbre(processed, sample_rate, effect.get("params", {}))
+        else:
+            processed = build_pedalboard(list(effects))(processed, sample_rate)
+
+    # a louder sound is turned down, not cut flat; the margin leaves room for the watermark
+    peak = float(np.abs(processed).max(initial=0))
+    if peak > 0.95:
+        processed = processed * (0.95 / peak)
 
     from .synthetic import watermark
 

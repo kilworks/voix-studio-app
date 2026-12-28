@@ -28,7 +28,7 @@ from ..models import (
 from ..utils.audio import save_audio, validate_and_load_reference_audio
 from ..utils.cache import _get_cache_dir, clear_profile_cache
 from ..utils.images import process_avatar, validate_image
-from . import history
+from . import added_models, history
 
 logger = logging.getLogger(__name__)
 
@@ -38,6 +38,14 @@ CLONING_ENGINES = {"qwen", "luxtts", "chatterbox", "chatterbox_turbo", "tada", "
 # (voice_type "designed") rather than from samples or a preset id.
 DEFAULT_DESIGN_ENGINE = "qwen_voice_design"
 DESIGN_ENGINES = {DEFAULT_DESIGN_ENGINE}
+
+
+def can_clone(engine: str) -> bool:
+    return engine in CLONING_ENGINES or added_models.can(engine, "copy")
+
+
+def can_design(engine: str) -> bool:
+    return engine in DESIGN_ENGINES or added_models.can(engine, "design")
 
 
 def _profile_to_response(
@@ -55,6 +63,7 @@ def _profile_to_response(
             import logging
 
             logging.warning(f"Failed to parse effects_chain for profile {profile.id}: {e}")
+    own_engine, own_model_size = own_model(profile)
     return VoiceProfileResponse(
         id=profile.id,
         name=profile.name,
@@ -68,6 +77,9 @@ def _profile_to_response(
         design_prompt=getattr(profile, "design_prompt", None),
         default_engine=getattr(profile, "default_engine", None),
         recommended_model=getattr(profile, "recommended_model", None),
+        included=bool(getattr(profile, "included", False)),
+        own_engine=own_engine,
+        own_model_size=own_model_size,
         personality=getattr(profile, "personality", None),
         generation_count=generation_count,
         sample_count=sample_count,
@@ -87,7 +99,7 @@ def _get_preset_voice_ids(engine: str) -> set[str]:
 
         return {voice_id for voice_id, _name, _gender, _lang, _desc in QWEN_CUSTOM_VOICES}
 
-    return set()
+    return set(added_models.voices(engine))
 
 
 def _validate_profile_fields(
@@ -104,8 +116,10 @@ def _validate_profile_fields(
         if default_engine and default_engine != preset_engine:
             return "Preset profiles must use their preset_engine as default_engine"
 
+        if added_models.missing_reason(preset_engine):
+            return None  # its model was removed: the voice can still be renamed, and says why when it is asked to speak
         available_voice_ids = _get_preset_voice_ids(preset_engine)
-        if available_voice_ids and preset_voice_id not in available_voice_ids:
+        if (available_voice_ids or added_models.is_added(preset_engine)) and preset_voice_id not in available_voice_ids:
             return f"Preset voice '{preset_voice_id}' is not valid for engine '{preset_engine}'"
         return None
 
@@ -114,7 +128,7 @@ def _validate_profile_fields(
             return "Designed profiles require a design_prompt"
         if preset_engine or preset_voice_id:
             return "Designed profiles cannot set preset_engine or preset_voice_id"
-        if default_engine and default_engine not in DESIGN_ENGINES:
+        if default_engine and not can_design(default_engine):
             return f"Designed profiles cannot use default engine '{default_engine}'"
         return None
 
@@ -122,25 +136,52 @@ def _validate_profile_fields(
         return "Cloned profiles cannot set preset_engine or preset_voice_id"
     if design_prompt:
         return "Cloned profiles cannot set design_prompt"
-    if default_engine and default_engine not in CLONING_ENGINES:
+    if default_engine and not can_clone(default_engine):
         return f"Cloned profiles cannot use default engine '{default_engine}'"
     return None
 
 
-def default_engine_for_profile(profile) -> str:
-    """The engine a request without an explicit one should use for this profile."""
-    stored = getattr(profile, "default_engine", None) or getattr(profile, "preset_engine", None)
+# recommended_model -> (engine, size)
+ADVISED_MODELS = {
+    "chatterbox-turbo": ("chatterbox_turbo", None),
+    "qwen-tts-0.6B": ("qwen", "0.6B"),
+    "qwen-tts-1.7B": ("qwen", "1.7B"),
+}
+
+
+def own_model(profile) -> tuple[str | None, str | None]:
+    """The engine and size this voice brings when a request names none: the model advised for it, else its engine.
+
+    The one place for this rule: the screen reads the result in the profile (own_engine, own_model_size).
+    """
     from ..backends import HIDDEN_ENGINES
 
+    voice_type = getattr(profile, "voice_type", None)
+    chosen = getattr(profile, "default_engine", None)
+    if added_models.get(chosen):  # picked by hand on this PC: it comes before the advice of the voice file
+        return chosen, None
+    advised = ADVISED_MODELS.get(getattr(profile, "recommended_model", None))
+    if advised and voice_type not in ("preset", "designed"):  # those speak with one engine only
+        return advised
+    stored = getattr(profile, "default_engine", None) or getattr(profile, "preset_engine", None)
     if stored in HIDDEN_ENGINES:  # chosen before this engine was withdrawn
-        return "qwen"
-    if stored:
-        return stored
+        return None, None
+    if voice_type not in ("preset", "designed") and added_models.missing_reason(stored):
+        return None, None  # the recording stays: another model can copy it
     # Designed profiles created before the design engine existed carry no
     # default_engine; "qwen" would be rejected by validate_profile_engine.
-    if getattr(profile, "voice_type", None) == "designed":
-        return DEFAULT_DESIGN_ENGINE
-    return "qwen"
+    return stored or (DEFAULT_DESIGN_ENGINE if voice_type == "designed" else None), None
+
+
+def default_model_size(profile, engine: str) -> str | None:
+    """The size advised for this voice, to use when a request names none."""
+    own_engine, size = own_model(profile)
+    return size if own_engine == engine else None
+
+
+def default_engine_for_profile(profile) -> str:
+    """The engine a request without an explicit one should use for this profile."""
+    return own_model(profile)[0] or "qwen"
 
 
 def validate_profile_engine(profile, engine: str) -> None:
@@ -167,11 +208,11 @@ def validate_profile_engine(profile, engine: str) -> None:
         design_prompt = getattr(profile, "design_prompt", None)
         if not design_prompt or not design_prompt.strip():
             raise ValueError(f"Designed profile {profile.id} is missing design_prompt")
-        if engine not in DESIGN_ENGINES:
+        if not can_design(engine):
             raise ValueError(f"Engine '{engine}' does not support designed voice profiles")
         return
 
-    if engine not in CLONING_ENGINES:
+    if not can_clone(engine):
         raise ValueError(f"Engine '{engine}' does not support cloned voice profiles")
 
 
@@ -213,6 +254,7 @@ async def create_profile(
         design_prompt=data.design_prompt,
         default_engine=default_engine,
     )
+    validation_error = validation_error or added_models.missing_reason(data.preset_engine)
     if validation_error:
         raise ValueError(validation_error)
 
@@ -437,7 +479,7 @@ async def update_profile(
     default_engine = data.default_engine if data.default_engine is not None else getattr(profile, "default_engine", None)
     # Designed profiles created before the design engine existed could carry
     # any default_engine; coerce rather than make the profile uneditable.
-    if voice_type == "designed" and default_engine not in DESIGN_ENGINES:
+    if voice_type == "designed" and not can_design(default_engine):
         default_engine = DEFAULT_DESIGN_ENGINE
 
     validation_error = _validate_profile_fields(
@@ -639,7 +681,7 @@ async def create_voice_prompt_for_profile(
             "design_prompt": profile.design_prompt,
         }
 
-    if engine not in CLONING_ENGINES:
+    if not can_clone(engine):
         raise ValueError(f"Engine '{engine}' does not support cloned voice profiles")
 
     # ── Cloned profiles: create from audio samples ──

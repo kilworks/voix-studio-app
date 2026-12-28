@@ -1,11 +1,30 @@
-<!-- This file is compiled automatically during the release workflow. -->
-<!-- Do not edit manually — your changes will be overwritten. -->
-<!-- To update the draft: ask the agent to use the draft-release-notes skill. -->
-<!-- To finalize a release: ask the agent to use the release-bump skill. -->
-
 # Changelog
 
+What a person using Voix Studio sees change. Add your line under "Unreleased". The versions of Voicebox, the original
+project, follow from 0.7.3 down.
+
 ## [Unreleased]
+
+### Added
+
+- 7 voices come with the installer, shared with the agreement of the people. A voice you delete does not come back.
+- "Add a model", on the Models page: from Hugging Face, from a folder of the PC, or a voice server you run. Nobody tested the
+  models you add.
+- "Download and use my card", for NVIDIA cards: gets the official PyTorch from pytorch.org, tries it on the card, and stays on
+  the processor if it does not work.
+- The first start takes the person by the hand: one download that suits the PC, one of the included voices, a sentence, the
+  sound, the file. "Show me again" in Settings, General opens it later. A missing voice model is downloaded where you are.
+  With an NVIDIA card, the same button gets what the card needs, and the voices work without it in the meantime.
+- "From clips", in Voices: drop several videos or sounds of one person and get a voice you have already heard. Music, noise
+  and other people are taken away, the words are written for you, and a work that was stopped goes on from where it was.
+- "Debug with AI", next to errors and in Settings, General: shows what broke on this PC, without your texts or names,
+  to give to Claude, ChatGPT or Claude Code. Nothing is sent without a click. It also works when the server does not start.
+- The project is open to contributions: `dev` runs the app without a graphics card or a model, `dev check` runs every
+  check, and a voice engine is one file in `backend/engines`.
+
+## [Voix Studio 0.7.3] - 2026-12-27
+
+First public test: game lines, watermark and "Synthetic voice" notice, consent box, Windows installer.
 
 ## [0.7.3] - 2026-12-05
 

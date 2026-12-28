@@ -2,25 +2,23 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo } from 'react';
 import { apiClient } from '@/lib/api/client';
 import type { CapabilityId, CapabilityReadiness } from '@/lib/api/types';
+import { useSpeechModel } from '@/lib/hooks/useSpeechModel';
 import { useServerStore } from '@/stores/serverStore';
-import { useUIStore } from '@/stores/uiStore';
 
 export const READINESS_QUERY_KEY = ['readiness'] as const;
 
 /** A capability that can be used now: on disk (it loads on first use) or loading. */
-export function isCapabilityUsable(capability: CapabilityReadiness | undefined): boolean {
-  return !capability || capability.state === 'ready' || capability.state === 'loading';
-}
+export { isCapabilityUsable } from '@/lib/readiness';
 
 /**
  * Readiness of Speech, Dictation, Transcription and Writing help from
- * GET /system/readiness. Speech follows the model picked in the generate box.
+ * GET /system/readiness. Speech follows the model the next Generate uses.
  * Polls every second while something downloads or loads, else every 5 s;
  * model downloads and deletes also invalidate it so changes show at once.
  */
 export function useReadiness() {
   const serverUrl = useServerStore((state) => state.serverUrl);
-  const speechModel = useUIStore((state) => state.selectedSpeechModel);
+  const speechModel = useSpeechModel().name;
 
   const query = useQuery({
     queryKey: [...READINESS_QUERY_KEY, serverUrl, speechModel],

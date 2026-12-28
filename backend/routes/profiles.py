@@ -109,7 +109,16 @@ async def list_preset_voices(engine: str):
                 for speaker_id, display_name, gender, lang, _desc in QWEN_CUSTOM_VOICES
             ],
         }
-    return {"engine": engine, "voices": []}
+    from ..services import added_models
+
+    entry = added_models.get(engine) or {"voices": []}
+    return {
+        "engine": engine,
+        "voices": [
+            {"voice_id": name, "name": name, "gender": None, "language": added_models.voice_language(entry, name)}
+            for name in entry["voices"]
+        ],
+    }
 
 @router.get("/profiles/{profile_id}", response_model=models.VoiceProfileResponse)
 async def get_profile(

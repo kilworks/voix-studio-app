@@ -14,7 +14,7 @@ export function SettingSection({
 }) {
   return (
     <div className="space-y-1">
-      {title && <h3 className="text-lg font-semibold">{title}</h3>}
+      {title && <h3 className="font-display text-lg text-white">{title}</h3>}
       {description && <p className="text-sm text-muted-foreground">{description}</p>}
       <div className={`${title || description ? 'pt-3' : ''} space-y-0 divide-y divide-border/60`}>
         {children}
@@ -48,7 +48,7 @@ export function SettingRow({
         <div className="min-w-0">
           <label
             htmlFor={htmlFor}
-            className={`text-sm font-medium leading-none select-none ${htmlFor ? 'cursor-pointer' : ''}`}
+            className={`text-sm font-bold leading-none select-none ${htmlFor ? 'cursor-pointer' : ''}`}
           >
             {title}
           </label>

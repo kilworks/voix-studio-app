@@ -18,6 +18,8 @@
 
 !macro NSIS_HOOK_PREINSTALL
   !insertmacro VOIX_STOP_OURS
+  ; a voice withdrawn from this version must not stay from the one before
+  RMDir /r "$INSTDIR\starter-voices"
 !macroend
 
 !macro NSIS_HOOK_PREUNINSTALL

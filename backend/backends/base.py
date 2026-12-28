@@ -5,19 +5,25 @@ Eliminates duplication of cache checking, device detection,
 voice prompt combination, and model loading progress tracking.
 """
 
+import threading
+import asyncio
 import logging
 import os
 import platform
 import re
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
+from fnmatch import fnmatch
+from glob import escape
 from pathlib import Path
 from typing import Callable, List, Optional, Tuple
 
 import numpy as np
 
 from ..utils.audio import normalize_audio, load_audio
-from ..utils.download_state import is_download_in_progress, verified_snapshot_complete
+from ..utils.download_state import is_download_in_progress, mark_download_verified, verified_snapshot_complete
 from ..utils.hf_offline_patch import force_offline_if_cached
+from ..utils.model_lock import CANCELLED, run_alone
+from ..utils.problems import explain
 from ..utils.progress import get_progress_manager
 from ..utils.hf_progress import HFProgressTracker, create_hf_progress_callback
 from ..utils.tasks import get_task_manager
@@ -277,6 +283,10 @@ def manual_seed(seed: int, device: str) -> None:
     """
     import torch
 
+    if device == "cpu":
+        # torch.manual_seed also seeds the card, which raises for good once a computation crashed on it
+        torch.default_generator.manual_seed(seed)
+        return
     torch.manual_seed(seed)
     if device == "cuda" and torch.cuda.is_available():
         torch.cuda.manual_seed(seed)
@@ -381,7 +391,7 @@ def model_load_progress(
                               Defaults to `is_cached`.
 
     Yields:
-        The tracker context (already entered). The caller loads the model
+        The tracker (its patch already entered). The caller loads the model
         inside the `with` block. The tqdm patch is torn down on exit.
 
     Usage:
@@ -397,7 +407,8 @@ def model_load_progress(
     progress_callback = create_hf_progress_callback(model_name, progress_manager)
     tracker = HFProgressTracker(progress_callback, filter_non_downloads=filter_non_downloads)
 
-    tracker_context = tracker.patch_download()
+    # A model on the disk downloads nothing: it must not take the bars of a download running beside it
+    tracker_context = nullcontext() if is_cached else tracker.patch_download()
     tracker_context.__enter__()
 
     if not is_cached:
@@ -413,13 +424,18 @@ def model_load_progress(
     _models_loading.add(model_name)
     try:
         with force_offline_if_cached(is_cached, model_name):
-            yield tracker_context
+            yield tracker
+    except DownloadStopped:
+        progress_manager.clear(model_name)
+        task_manager.cancel_download(model_name)
+        raise
     except Exception as e:
         message = hub_error_message(e)
-        _model_load_errors[model_name] = message
+        shown = explain(e)
+        _model_load_errors[model_name] = shown
         # Report error to both managers
-        progress_manager.mark_error(model_name, message)
-        task_manager.error_download(model_name, message)
+        progress_manager.mark_error(model_name, shown)
+        task_manager.error_download(model_name, shown)
         if message != str(e):
             raise OSError(message) from e
         raise
@@ -432,6 +448,42 @@ def model_load_progress(
     finally:
         _models_loading.discard(model_name)
         tracker_context.__exit__(None, None, None)
+
+
+# The same weights in other formats, when a repository has them in safetensors
+OTHER_FORMATS = ("*.bin", "*.h5", "*.msgpack", "*.ot", "*.onnx", "*fp32*")
+
+
+class DownloadStopped(Exception):
+    """The person pressed Cancel. What was received stays, the next download goes on from there."""
+
+
+def fetch_files(model_name: str, repos: Tuple[str, ...], stopped=lambda: False) -> None:
+    """Download what the model reads, without loading anything: the model lock is not needed, nor held.
+
+    ``stopped`` is asked at each piece received: raises DownloadStopped once it is true.
+    """
+    from huggingface_hub import HfApi, snapshot_download
+
+    with model_load_progress(model_name, False) as tracker:
+        report = tracker.progress_callback
+
+        def received(*progress):
+            if stopped():
+                raise DownloadStopped
+            report(*progress)
+
+        tracker.progress_callback = received
+        for repo in repos:
+            files = [entry.rfilename for entry in HfApi().model_info(repo).siblings]
+            if any(name.endswith(".safetensors") for name in files):
+                files = [name for name in files if not any(fnmatch(name, other) for other in OTHER_FORMATS)]
+            folder = Path(snapshot_download(repo, allow_patterns=[escape(name) for name in files]))
+            # without a network, snapshot_download gives the folder it finds, complete or not
+            missing = [name for name in files if not (folder / name).is_file()]
+            if missing:
+                raise OSError(f"Connection error: {len(missing)} files of {repo} are missing")
+            mark_download_verified(repo)
 
 
 def patch_chatterbox_f32(model) -> None:
@@ -469,3 +521,41 @@ def patch_chatterbox_f32(model) -> None:
         return _orig_ve_forward(self_ve, mels.float())
 
     _ve.forward = types.MethodType(_f32_ve_forward, _ve)
+
+
+
+class _Stopped(Exception):
+    """The person cancelled: leaves the computation from inside."""
+
+
+async def run_stoppable(work, module):
+    """Run ``work`` in a thread, and stop it for real when the task is cancelled.
+
+    A thread cannot be killed: left alone it goes on computing behind, and the next sound shares the
+    processor with it. ``module`` is a part of the model called at every step, where it can be stopped.
+    """
+    stop = CANCELLED.get() or threading.Event()
+
+    def in_thread():
+        me = threading.get_ident()
+
+        def check(*_):
+            if stop.is_set() and threading.get_ident() == me:  # never the next sound, on the same model
+                raise _Stopped
+
+        hook = module.register_forward_pre_hook(check)
+        try:
+            return work()
+        except _Stopped:
+            return None  # nobody waits for it any more
+        finally:
+            hook.remove()
+
+    try:
+        done = await run_alone(in_thread)
+    except asyncio.CancelledError:
+        stop.set()
+        raise
+    if done is None and stop.is_set():
+        raise asyncio.CancelledError
+    return done

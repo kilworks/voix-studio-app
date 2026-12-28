@@ -6,12 +6,14 @@ import numpy as np
 import soundfile as sf
 
 from ..tuning import MARK_PIECE_S
+from .model_lock import alone
 
 TITLE = "Synthetic voice"
 COMMENT = "Speech synthesis audio, not a recording of a person."
 
 
 @lru_cache(maxsize=1)
+@alone
 def _watermarker():
     # Imported from its module: ``perth.PerthImplicitWatermarker`` is silently None when the import fails.
     from perth.perth_net.perth_net_implicit.perth_watermarker import PerthImplicitWatermarker
@@ -19,6 +21,7 @@ def _watermarker():
     return PerthImplicitWatermarker()
 
 
+@alone
 def watermark(audio: np.ndarray, sample_rate: int) -> np.ndarray:
     """Add the watermark. A failure raises: unmarked speech is never written.
 

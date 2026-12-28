@@ -6,7 +6,6 @@ voice cloning. Supports 23 languages including Hebrew. Forces CPU
 on macOS due to known MPS tensor issues.
 """
 
-import asyncio
 import logging
 import threading
 from pathlib import Path
@@ -15,6 +14,8 @@ from typing import ClassVar, List, Optional, Tuple
 import numpy as np
 
 from . import TTSBackend
+from ..utils.model_lock import alone, load_alone, run_alone
+from ..utils.problems import RECORDING
 from .base import (
     is_model_cached,
     get_torch_device,
@@ -53,7 +54,6 @@ class ChatterboxTTSBackend:
         self.model = None
         self.model_size = "default"
         self._device = None
-        self._model_load_lock = asyncio.Lock()
 
     def _get_device(self) -> str:
         return get_torch_device(force_cpu_on_mac=True, allow_xpu=True)
@@ -71,10 +71,7 @@ class ChatterboxTTSBackend:
         """Load the Chatterbox multilingual model."""
         if self.model is not None:
             return
-        async with self._model_load_lock:
-            if self.model is not None:
-                return
-            await asyncio.to_thread(self._load_model_sync)
+        await load_alone(self, self.is_loaded, self._load_model_sync)
 
     def _load_model_sync(self):
         """Synchronous model loading."""
@@ -118,6 +115,7 @@ class ChatterboxTTSBackend:
 
         logger.info("Chatterbox Multilingual TTS loaded successfully")
 
+    @alone
     def unload_model(self) -> None:
         """Unload model to free memory."""
         if self.model is not None:
@@ -194,9 +192,8 @@ class ChatterboxTTSBackend:
         await self.load_model()
 
         ref_audio = voice_prompt.get("ref_audio")
-        if ref_audio and not Path(ref_audio).exists():
-            logger.warning(f"Reference audio not found: {ref_audio}")
-            ref_audio = None
+        if not ref_audio or not Path(ref_audio).exists():
+            raise ValueError(RECORDING)  # without it the model speaks with the voice used just before
 
         # Merge language-specific defaults with global defaults
         lang_defaults = self._LANG_DEFAULTS.get(language, self._GLOBAL_DEFAULTS)
@@ -230,4 +227,4 @@ class ChatterboxTTSBackend:
 
             return audio, sample_rate
 
-        return await asyncio.to_thread(_generate_sync)
+        return await run_alone(_generate_sync)

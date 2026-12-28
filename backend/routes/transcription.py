@@ -9,6 +9,7 @@ from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from .. import models
 from ..services import transcribe
 from ..services.task_queue import create_background_task
+from ..utils.problems import explain
 from ..utils.tasks import get_task_manager
 
 router = APIRouter()
@@ -74,7 +75,7 @@ async def transcribe_audio(
                     await load_stt_model(whisper_model, model_size)
                     task_manager.complete_download(progress_model_name)
                 except Exception as e:
-                    task_manager.error_download(progress_model_name, str(e))
+                    task_manager.error_download(progress_model_name, explain(e))
 
             task_manager.start_download(progress_model_name)
             create_background_task(download_whisper_background())

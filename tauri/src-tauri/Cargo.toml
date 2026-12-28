@@ -1,9 +1,9 @@
 [package]
 name = "voicebox"
-version = "0.7.3"
+version = "0.8.0"
 description = "A production-quality desktop app for Qwen3-TTS voice cloning and generation"
-authors = ["you"]
-license = ""
+authors = ["Voicebox Contributors", "StormRock"]
+license = "MIT"
 repository = ""
 edition = "2021"
 

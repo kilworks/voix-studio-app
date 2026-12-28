@@ -36,6 +36,14 @@ def engine_preset_voices() -> list[dict[str, Any]]:
         }
         for vid, name, gender, lang, desc in QWEN_CUSTOM_VOICES
     )
+    from . import added_models
+
+    voices.extend(
+        {"engine": e["id"], "voice_id": name, "name": name, "gender": None,
+         "language": added_models.voice_language(e, name), "description": e["name"]}
+        for e in added_models.entries()
+        for name in e["voices"]
+    )
     return voices
 
 

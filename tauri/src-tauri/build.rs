@@ -184,7 +184,7 @@ fn main() {
     // On non-macOS these are always stubs. On macOS, actool may not produce
     // Assets.car if the Xcode version doesn't support the .icon format.
     {
-        let required = ["Assets.car", "voicebox.icns", "partial.plist"];
+        let required = ["Assets.car", "voicebox.icns", "partial.plist", "gpu_pack.json"];
         for name in required {
             let path = format!("{}/{}", gen_dir, name);
             if !std::path::Path::new(&path).exists() {

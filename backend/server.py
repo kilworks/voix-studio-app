@@ -101,12 +101,17 @@ if "--build-info" in sys.argv:
         from backend.build_commit import COMMIT
     except ImportError:  # a source checkout
         COMMIT = ""
-    try:
-        from backend.gpu_pack import PARTS, SHA256
-    except ImportError:  # the GPU engine, or a source checkout
-        PARTS, SHA256 = [], ""
-    print(json.dumps({"commit": COMMIT, "pack": SHA256, "parts": PARTS}))
+    from backend import pack_pin
+
+    sha256, _, parts = pack_pin.read() or ("", 0, [])
+    print(json.dumps({"commit": COMMIT, "pack": sha256, "parts": parts}))
     sys.exit(0)
+
+# The problem report, for the person's AI assistant: it must come out even when the server cannot start.
+if "--diagnose" in sys.argv:
+    from backend.diagnose import main as diagnose
+
+    sys.exit(diagnose(sys.argv[1:]))
 
 # Detect backend variant from binary name BEFORE importing backend modules
 # so that env-var guards in app.py (e.g. HSA_OVERRIDE_GFX_VERSION) fire at import time.
@@ -116,6 +121,13 @@ if re.search(r"voix-studio-server-rocm(\.exe)?$", _binary_name):
 elif re.search(r"voix-studio-server-cuda(\.exe)?$", _binary_name):
     os.environ["VOICEBOX_BACKEND_VARIANT"] = "cuda"
 else:
+    # The packaged server only computes on the processor; PyTorch for NVIDIA cards may have been downloaded next to it.
+    from backend import nvidia_torch
+
+    if "--try-torch" in sys.argv:
+        sys.exit(nvidia_torch.try_card(sys.argv[sys.argv.index("--try-torch") + 1]))
+    if nvidia_torch.start(nvidia_torch.data_dir_of(sys.argv)):
+        os.environ["VOICEBOX_BACKEND_VARIANT"] = "cuda"
     os.environ.setdefault("VOICEBOX_BACKEND_VARIANT", "cpu")
 
 
@@ -130,6 +142,10 @@ logging.basicConfig(
 from backend.utils.redact import install_log_redaction
 
 install_log_redaction()
+if "--data-dir" in sys.argv[:-1]:  # now, to keep the trace of an import that fails
+    from backend.diagnose import open_log
+
+    open_log(sys.argv[sys.argv.index("--data-dir") + 1])
 logger = logging.getLogger(__name__)
 
 # Log startup immediately to confirm binary execution

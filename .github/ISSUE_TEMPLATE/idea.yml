@@ -1,0 +1,19 @@
+name: Something to add or change
+description: Say it before you write a big change.
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What you are trying to do, and what stops you today
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What you would change
+  - type: checkboxes
+    id: who
+    attributes:
+      label: Who does it
+      options:
+        - label: I would like to do it myself

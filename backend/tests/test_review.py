@@ -15,7 +15,7 @@ from fastapi import HTTPException, UploadFile
 from backend import config, database
 from backend.services import export_import, game_lines
 
-PROJECT_LINE = {"character": "c", "text": "x", "tone": "neutre", "version": 1, "chosen": "", "takes": []}
+PROJECT_LINE = {"character": "c", "text": "x", "tone": "neutral", "version": 1, "chosen": "", "takes": []}
 
 
 class ReviewTest(unittest.TestCase):
@@ -113,7 +113,7 @@ class ReviewTest(unittest.TestCase):
 
     # 12
     def test_two_profiles_never_take_the_same_tone_slot(self):
-        for name in ("Garde", "Garde (neutre)"):
+        for name in ("Garde", "Garde (neutral)"):
             self.db.add(database.VoiceProfile(name=name, language="en"))
         self.db.commit()
         ids = [i for voice in game_lines.voices(self.db) for i in voice["tones"].values()]

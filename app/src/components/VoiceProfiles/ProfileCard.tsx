@@ -14,6 +14,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { addedName } from '@/lib/addedModels';
 import type { VoiceProfileResponse } from '@/lib/api/types';
 import { useDeleteProfile, useExportProfile } from '@/lib/hooks/useProfiles';
 import { cn } from '@/lib/utils/cn';
@@ -50,7 +51,7 @@ export function ProfileCard({ profile, disabled }: ProfileCardProps) {
       setTimeout(() => setSelectedProfileId(profile.id), 0);
       return;
     }
-    setSelectedProfileId(isSelected ? null : profile.id);
+    setSelectedProfileId(profile.id); // choosing it again changes nothing
   };
 
   const handleEdit = () => {
@@ -117,7 +118,7 @@ export function ProfileCard({ profile, disabled }: ProfileCardProps) {
             </Badge>
             {profile.voice_type === 'preset' && (
               <Badge variant="secondary" className="text-xs h-5 px-1.5">
-                {ENGINE_DISPLAY_NAMES[profile.preset_engine ?? ''] ?? profile.preset_engine}
+                {ENGINE_DISPLAY_NAMES[profile.preset_engine ?? ''] ?? addedName(profile.preset_engine ?? '')}
               </Badge>
             )}
             {profile.voice_type === 'designed' && (

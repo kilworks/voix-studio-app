@@ -1,0 +1,11 @@
+# Voix Studio
+
+> A Windows app that says a typed English text with a chosen voice, on the person's own PC. A voice is copied only with the
+> agreement of its owner, and every sound is marked as synthetic.
+
+- [For AI assistants](docs/FOR_AI_ASSISTANTS.md): start here. Adding voices, the local API, errors, rules.
+- [Repair guide](docs/DEBUG_WITH_AI.md): problem reports, stable error codes, how to diagnose and repair with a person.
+- [Contributing](CONTRIBUTING.md): set up, add a voice engine, propose a change.
+- [Architecture](ARCHITECTURE.md): one page, where to change what.
+- [CLAUDE.md](CLAUDE.md): details and traps of the code.
+- [Responsible use](RESPONSIBLE_USE.md): whose voice, and how to ask.

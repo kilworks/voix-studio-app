@@ -122,13 +122,14 @@ def export_profile_to_zip(profile_id: str, db: Session) -> bytes:
     return zip_buffer.read()
 
 
-async def import_profile_from_zip(file_bytes: bytes, db: Session) -> VoiceProfileResponse:
+async def import_profile_from_zip(file_bytes: bytes, db: Session, included: bool = False) -> VoiceProfileResponse:
     """
     Import a voice profile from a ZIP archive.
     
     Args:
         file_bytes: ZIP file contents
         db: Database session
+        included: Voice delivered with the application
         
     Returns:
         Created profile
@@ -188,6 +189,10 @@ async def import_profile_from_zip(file_bytes: bytes, db: Session) -> VoiceProfil
             
             profile = await create_profile(profile_create, db)
             try:
+                if included:
+                    db.query(DBVoiceProfile).filter_by(id=profile.id).update({"included": True})
+                    db.commit()
+                    profile.included = True
 
                 # Extract and add samples
                 profile_dir = config.get_profiles_dir() / profile.id
@@ -421,16 +426,9 @@ async def import_generation_from_zip(file_bytes: bytes, db: Session) -> dict:
                 if existing_profile:
                     profile_id = existing_profile.id
             
-            # If no matching profile, use a placeholder or the first available profile
-            if not profile_id:
-                # Get any profile, or None if no profiles exist
-                any_profile = db.query(DBVoiceProfile).first()
-                if any_profile:
-                    profile_id = any_profile.id
-                    profile_name = any_profile.name
-                else:
-                    raise ValueError("No voice profiles found. Please create a profile before importing generations.")
-            
+            if not profile_id:  # never given to another voice
+                raise ValueError(f"The voice of this sound, {profile_name}, is not here. Import that voice first.")
+
             # Extract audio file to temporary location
             with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tmp:
                 tmp.write(zip_file.read(audio_file_path))

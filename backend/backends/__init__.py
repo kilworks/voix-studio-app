@@ -28,9 +28,13 @@ import numpy as np
 DEFAULT_LLM_MAX_TOKENS = 512
 DEFAULT_LLM_TEMPERATURE = 0.7
 
+from ..utils.model_lock import CANCELLED, DOWNLOAD_LOCK, run_alone
 from ..utils.platform_detect import get_backend_type, is_intel_mac
 
 logger = logging.getLogger(__name__)
+
+# Shown in place of the file name while another model is being downloaded
+WAITING_FOR_DOWNLOAD = "Waiting for another download to finish"
 
 LANGUAGE_CODE_TO_NAME = {
     "zh": "chinese",
@@ -88,11 +92,14 @@ class ModelConfig:
     # tokenizer); download status and delete must account for them too.
     aux_hf_repo_ids: tuple[str, ...] = ()
     model_size: str = "default"
+    # What fetch_files downloads, in MB of 1,000,000 bytes, read on Hugging Face (2026-12-28). Every screen, the time
+    # and the room asked on the disk come from it: no size is written in a text.
     size_mb: int = 0
     needs_trim: bool = False
     retries_runaway: bool = False
     supports_instruct: bool = False
     languages: list[str] = field(default_factory=lambda: ["en"])
+    added: Optional[dict] = None  # its entry in services/added_models, for a model added by the person
 
 
 @runtime_checkable
@@ -278,12 +285,14 @@ OMNIVOICE_INTEL_MAC_REASON = "OmniVoice needs PyTorch 2.5 or newer, which isn't 
 
 def engine_unavailable_reason(engine: str) -> Optional[str]:
     """Why *engine* can't run on this machine, or None when it can."""
+    from ..services import added_models
+
     if engine == "omnivoice" and is_intel_mac():
         return OMNIVOICE_INTEL_MAC_REASON
     # whatever asks (voice sheet, captures, API): a withdrawn engine would download unasked
     if engine in HIDDEN_ENGINES:
         return f"Engine '{engine}' is not available in this copy."
-    return None
+    return added_models.missing_reason(engine)
 
 
 def _get_qwen_model_configs() -> list[ModelConfig]:
@@ -308,7 +317,7 @@ def _get_qwen_model_configs() -> list[ModelConfig]:
             hf_repo_id=repo_1_7b,
             licence="Apache-2.0",
             model_size="1.7B",
-            size_mb=3500,
+            size_mb=4544,
             retries_runaway=retries_runaway,
             supports_instruct=False,  # Base model drops instruct silently
             languages=["zh", "en", "ja", "ko", "de", "fr", "ru", "pt", "es", "it"],
@@ -320,7 +329,7 @@ def _get_qwen_model_configs() -> list[ModelConfig]:
             hf_repo_id=repo_0_6b,
             licence="Apache-2.0",
             model_size="0.6B",
-            size_mb=1200,
+            size_mb=2516,
             retries_runaway=retries_runaway,
             supports_instruct=False,
             languages=["zh", "en", "ja", "ko", "de", "fr", "ru", "pt", "es", "it"],
@@ -338,7 +347,7 @@ def _get_qwen_custom_voice_configs() -> list[ModelConfig]:
             hf_repo_id="Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice",
             licence="Apache-2.0",
             model_size="1.7B",
-            size_mb=3500,
+            size_mb=4520,
             supports_instruct=True,
             languages=["zh", "en", "ja", "ko", "de", "fr", "ru", "pt", "es", "it"],
         ),
@@ -349,7 +358,7 @@ def _get_qwen_custom_voice_configs() -> list[ModelConfig]:
             hf_repo_id="Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice",
             licence="Apache-2.0",
             model_size="0.6B",
-            size_mb=1200,
+            size_mb=2498,
             supports_instruct=True,
             languages=["zh", "en", "ja", "ko", "de", "fr", "ru", "pt", "es", "it"],
         ),
@@ -369,7 +378,7 @@ def _get_qwen_voice_design_configs() -> list[ModelConfig]:
             hf_repo_id="Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign",
             licence="Apache-2.0",
             model_size="1.7B",
-            size_mb=3500,
+            size_mb=4520,
             supports_instruct=True,
             languages=["zh", "en", "ja", "ko", "de", "fr", "ru", "pt", "es", "it"],
         ),
@@ -448,7 +457,7 @@ def _get_non_qwen_tts_configs() -> list[ModelConfig]:
             engine="chatterbox_turbo",
             hf_repo_id="ResembleAI/chatterbox-turbo",
             licence="MIT",
-            size_mb=1500,
+            size_mb=4044,
             needs_trim=True,
             languages=["en"],
         ),
@@ -478,7 +487,7 @@ def _get_non_qwen_tts_configs() -> list[ModelConfig]:
             engine="kokoro",
             hf_repo_id="hexgrad/Kokoro-82M",
             licence="Apache-2.0",
-            size_mb=350,
+            size_mb=363,
             languages=["en", "es", "fr", "hi", "it", "pt", "ja", "zh"],
         ),
         ModelConfig(
@@ -535,6 +544,7 @@ def _get_whisper_configs() -> list[ModelConfig]:
             hf_repo_id="openai/whisper-base",
             licence="Apache-2.0",
             model_size="base",
+            size_mb=295,
         ),
         ModelConfig(
             model_name="whisper-small",
@@ -543,6 +553,7 @@ def _get_whisper_configs() -> list[ModelConfig]:
             hf_repo_id="openai/whisper-small",
             licence="Apache-2.0",
             model_size="small",
+            size_mb=971,
         ),
         ModelConfig(
             model_name="whisper-medium",
@@ -551,6 +562,7 @@ def _get_whisper_configs() -> list[ModelConfig]:
             hf_repo_id="openai/whisper-medium",
             licence="Apache-2.0",
             model_size="medium",
+            size_mb=3060,
         ),
         ModelConfig(
             model_name="whisper-large",
@@ -559,6 +571,7 @@ def _get_whisper_configs() -> list[ModelConfig]:
             hf_repo_id="openai/whisper-large-v3",
             licence="Apache-2.0",
             model_size="large",
+            size_mb=3092,
         ),
         ModelConfig(
             model_name="whisper-turbo",
@@ -567,6 +580,7 @@ def _get_whisper_configs() -> list[ModelConfig]:
             hf_repo_id="openai/whisper-large-v3-turbo",
             licence="MIT",
             model_size="turbo",
+            size_mb=1622,
         ),
     ]
 
@@ -599,7 +613,7 @@ def _get_qwen_llm_configs() -> list[ModelConfig]:
             hf_repo_id=repo_0_6,
             licence="Apache-2.0",
             model_size="0.6B",
-            size_mb=400 if backend_type == "mlx" else 1400,
+            size_mb=400 if backend_type == "mlx" else 1519,
             languages=common_languages,
         ),
         ModelConfig(
@@ -609,7 +623,7 @@ def _get_qwen_llm_configs() -> list[ModelConfig]:
             hf_repo_id=repo_1_7,
             licence="Apache-2.0",
             model_size="1.7B",
-            size_mb=1100 if backend_type == "mlx" else 3500,
+            size_mb=1100 if backend_type == "mlx" else 4079,
             languages=common_languages,
         ),
         ModelConfig(
@@ -619,7 +633,7 @@ def _get_qwen_llm_configs() -> list[ModelConfig]:
             hf_repo_id=repo_4,
             licence="Apache-2.0",
             model_size="4B",
-            size_mb=2500 if backend_type == "mlx" else 8000,
+            size_mb=2500 if backend_type == "mlx" else 8061,
             languages=common_languages,
         ),
     ]
@@ -627,6 +641,8 @@ def _get_qwen_llm_configs() -> list[ModelConfig]:
 
 def get_all_model_configs() -> list[ModelConfig]:
     """Return the full list of model configs (TTS + STT + LLM)."""
+    from ..services import added_models
+
     configs = (
         _get_qwen_model_configs()
         + _get_qwen_custom_voice_configs()
@@ -636,11 +652,13 @@ def get_all_model_configs() -> list[ModelConfig]:
         + _get_qwen_llm_configs()
     )
     # see HIDDEN_ENGINES
-    return [c for c in configs if c.engine not in HIDDEN_ENGINES]
+    return [c for c in configs if c.engine not in HIDDEN_ENGINES] + added_models.configs()
 
 
 def get_tts_model_configs() -> list[ModelConfig]:
     """Return only TTS model configs."""
+    from ..services import added_models
+
     configs = (
         _get_qwen_model_configs()
         + _get_qwen_custom_voice_configs()
@@ -648,7 +666,7 @@ def get_tts_model_configs() -> list[ModelConfig]:
         + _get_non_qwen_tts_configs()
     )
     # see HIDDEN_ENGINES
-    return [c for c in configs if c.engine not in HIDDEN_ENGINES]
+    return [c for c in configs if c.engine not in HIDDEN_ENGINES] + added_models.configs()
 
 
 def get_llm_model_configs() -> list[ModelConfig]:
@@ -670,6 +688,11 @@ def get_model_config(model_name: str) -> Optional[ModelConfig]:
         if cfg.model_name == model_name:
             return cfg
     return None
+
+
+def get_tts_languages(engine: str) -> list[str]:
+    """The languages of an engine of this app, offered as it is or not."""
+    return next((c.languages for c in _get_non_qwen_tts_configs() if c.engine == engine), ["en"])
 
 
 def engine_needs_trim(engine: str) -> bool:
@@ -698,9 +721,9 @@ async def track_model_download(config: ModelConfig, load, *, force: bool = False
     """Run *load* so that a partial download never counts as installed.
 
     Before loading, every repo of the model gets an in-progress marker when
-    a download may happen (always when *force*, which also makes the backend
-    skip its forced-offline mode and fetch whatever is missing). Only a
-    successful load records the snapshot as verified and clears the marker.
+    a download may happen (always when *force*), then its files are fetched
+    before the model lock is taken. The marker is cleared and the snapshot
+    recorded as verified once every file is there, or by a successful load.
     A model that is already resident is left alone: its loader returns
     without touching the disk, so it can't verify the snapshot. The
     exception is a forced download of a resident model that is still marked
@@ -714,30 +737,53 @@ async def track_model_download(config: ModelConfig, load, *, force: bool = False
     the retry fails too, its error is raised: it is the attempt that went
     online, so it names the real problem rather than the offline miss.
     """
-    from .base import ANY_WEIGHT_EXTENSIONS, is_model_cached
+    from .base import ANY_WEIGHT_EXTENSIONS, fetch_files, is_model_cached, models_loading
     from ..utils.download_state import (
         is_download_in_progress,
         mark_download_started,
         mark_download_verified,
         verified_snapshot_complete,
     )
+    from ..utils.progress import get_progress_manager
+    from ..utils.tasks import get_task_manager
 
     async def run_load():
         result = load()
         if asyncio.iscoroutine(result):
             await result
 
+    if config.added:  # its files were fetched when it was added, never while loading
+        await run_load()
+        return
+
+    async def fetch():
+        if config.engine in HIDDEN_ENGINES:  # those read other places too: they still download while loading
+            return
+        name, tasks, progress = config.model_name, get_task_manager(), get_progress_manager()
+        waits = DOWNLOAD_LOCK.locked() and name not in models_loading()
+        if waits:
+            tasks.start_download(name)
+            progress.update_progress(name, 0, 0, WAITING_FOR_DOWNLOAD)
+        try:
+            await run_alone(fetch_files, name, repos, lock=DOWNLOAD_LOCK)
+        except asyncio.CancelledError:
+            if waits and (progress.get_progress(name) or {}).get("filename") == WAITING_FOR_DOWNLOAD:
+                tasks.cancel_download(name)
+                progress.clear(name)
+            raise
+
     repos = (config.hf_repo_id, *config.aux_hf_repo_ids)
     if check_model_loaded(config):
         if not (force and any(is_download_in_progress(repo) for repo in repos)):
             await run_load()
             return
-        unload_model_by_config(config)
+        await asyncio.to_thread(unload_model_by_config, config)
 
     marked = force or not all(is_model_cached(repo, weight_extensions=ANY_WEIGHT_EXTENSIONS) for repo in repos)
     if marked:
         for repo in repos:
             mark_download_started(repo)
+        await fetch()
 
     try:
         await run_load()
@@ -748,15 +794,31 @@ async def track_model_download(config: ModelConfig, load, *, force: bool = False
         logger.warning("Loading %s failed with an unverified snapshot, retrying online: %s", config.model_name, exc)
         for repo in unverified:
             mark_download_started(repo)
+        await fetch()
         await run_load()
 
     for repo in repos:
         mark_download_verified(repo)
 
 
+async def _make_room_for(engine: str) -> None:
+    """An added model is often another version of one already loaded: two of them do not fit on most cards."""
+    from ..services.added_models import get, is_added
+
+    if (get(engine) or {}).get("source") == "server":
+        return  # it takes no memory here
+    others = {
+        name for name, other in list(_tts_backends.items())
+        if name != engine and (is_added(name) or is_added(engine)) and other.is_loaded()
+    }
+    if others:
+        await asyncio.to_thread(unload_all_loaded_models, only=others)  # never under a sound being made
+
+
 async def load_engine_model(engine: str, model_size: str = "default") -> None:
     """Load a model for the given engine, handling engines with multiple model sizes."""
     backend = get_tts_backend_for_engine(engine)
+    await _make_room_for(engine)
     if engine in ("qwen", "qwen_custom_voice"):
         load = partial(backend.load_model_async, model_size)
     elif engine == "tada":
@@ -934,11 +996,18 @@ def _counted(method):
         # The work runs as its own task and holds the reservation until it
         # finishes. Cancelling the caller can't stop a worker thread the
         # call is waiting on, so the model must stay loaded until it returns.
-        task = asyncio.ensure_future(method(*args, **kwargs))
+        # The flag tells what can stop (a loading that waits, Qwen speaking) to do so.
+        stop = CANCELLED.get() or threading.Event()
+        token = CANCELLED.set(stop)
+        try:
+            task = asyncio.ensure_future(method(*args, **kwargs))
+        finally:
+            CANCELLED.reset(token)
         task.add_done_callback(_release_call)
         try:
             return await asyncio.shield(task)
         except asyncio.CancelledError:
+            stop.set()
             if not task.done():
                 _detached_calls.add(task)
                 task.add_done_callback(_detached_calls.discard)
@@ -947,8 +1016,23 @@ def _counted(method):
     return wrapper
 
 
-def unload_all_loaded_models(poll_seconds: float = 0.2) -> list[str]:
-    """Unload every model held by a backend that already exists, once no model call is running.
+def runs_on_processor(backend) -> Optional[bool]:
+    """Where a loaded model really is; None when its backend does not say (MLX)."""
+    device = getattr(backend, "device", None) or getattr(backend, "_device", None)
+    return None if device is None else str(device) == "cpu"
+
+
+def speech_on_processor() -> Optional[bool]:
+    """Is a loaded speech model on the processor? None when none is loaded."""
+    with _tts_backends_lock:
+        places = [runs_on_processor(backend) for backend in _tts_backends.values() if backend.is_loaded()]
+    places = [place for place in places if place is not None]
+    return any(places) if places else None
+
+
+def unload_all_loaded_models(poll_seconds: float = 0.2, only: Optional[set[str]] = None,
+                             on_card_only: bool = False) -> list[str]:
+    """Unload every model held by a backend that already exists (or the ``only`` voice engines), once no model call is running.
 
     Blocks until idle, so call it off the event loop. Only inspects existing
     instances: constructing a backend resolves its device, which can wait on
@@ -956,10 +1040,10 @@ def unload_all_loaded_models(poll_seconds: float = 0.2) -> list[str]:
     """
     # One sweep at a time: a second one would reopen the gate when it finished.
     with _sweep_lock:
-        return _sweep_when_idle(poll_seconds)
+        return _sweep_when_idle(poll_seconds, only, on_card_only)
 
 
-def _sweep_when_idle(poll_seconds: float) -> list[str]:
+def _sweep_when_idle(poll_seconds: float, only: Optional[set[str]], on_card_only: bool) -> list[str]:
     global _sweeping
     from ..utils.cache import clear_voice_prompt_memory_cache
 
@@ -972,10 +1056,10 @@ def _sweep_when_idle(poll_seconds: float) -> list[str]:
 
     try:
         with _tts_backends_lock:
-            tts_backends = list(_tts_backends.values())
+            tts_backends = [b for name, b in _tts_backends.items() if only is None or name in only]
         with _llm_backends_lock:
             llm_backends = list(_llm_backends.values())
-        candidates = [*tts_backends, _tts_backend, _stt_backend, *llm_backends]
+        candidates = [*tts_backends, _tts_backend, _stt_backend, *llm_backends] if only is None else tts_backends
 
         unloaded: list[str] = []
         seen: set[int] = set()
@@ -984,7 +1068,7 @@ def _sweep_when_idle(poll_seconds: float) -> list[str]:
                 continue
             seen.add(id(backend))
             try:
-                if not backend.is_loaded():
+                if not backend.is_loaded() or (on_card_only and runs_on_processor(backend)):
                     continue
                 if backend in tts_backends or backend is _tts_backend:
                     clear_voice_prompt_memory_cache()
@@ -1139,11 +1223,22 @@ def get_tts_backend_for_engine(engine: str) -> TTSBackend:
             from .qwen_voice_design_backend import QwenVoiceDesignBackend
 
             backend = QwenVoiceDesignBackend()
+        elif engine.startswith("added-"):
+            from .added_backend import make_backend
+
+            backend = make_backend(engine)
         else:
             raise ValueError(f"Unknown TTS engine: {engine}. Supported: {list(TTS_ENGINES.keys())}")
 
         _tts_backends[engine] = _track_activity(backend)
         return backend
+
+
+def forget_tts_backend(engine: str) -> None:
+    """Unload and drop the backend of a model taken off the list."""
+    backend = _tts_backends.pop(engine, None)
+    if backend is not None:
+        backend.unload_model()
 
 
 def get_stt_backend() -> STTBackend:

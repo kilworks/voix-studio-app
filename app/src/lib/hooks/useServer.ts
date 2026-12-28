@@ -8,7 +8,7 @@ export function useServerHealth() {
   return useQuery({
     queryKey: ['server', 'health', serverUrl],
     queryFn: () => apiClient.getHealth(),
-    refetchInterval: 30000, // Check every 30 seconds
+    refetchInterval: 5000, // a stopped engine must not look like one that works
     retry: 1,
   });
 }

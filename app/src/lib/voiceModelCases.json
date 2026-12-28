@@ -1,0 +1,19 @@
+[
+  {"advised": null, "stored": null, "own_engine": null, "own_model_size": null, "engine": "qwen", "model_size": "1.7B"},
+  {"advised": null, "stored": "qwen", "own_engine": "qwen", "own_model_size": null, "engine": "qwen", "model_size": "1.7B"},
+  {"advised": null, "stored": "chatterbox_turbo", "own_engine": "chatterbox_turbo", "own_model_size": null, "engine": "chatterbox_turbo", "model_size": null},
+  {"advised": null, "stored": "luxtts", "own_engine": null, "own_model_size": null, "engine": "qwen", "model_size": "1.7B"},
+  {"advised": "qwen-tts-0.6B", "stored": null, "own_engine": "qwen", "own_model_size": "0.6B", "engine": "qwen", "model_size": "0.6B"},
+  {"advised": "qwen-tts-0.6B", "stored": "qwen", "own_engine": "qwen", "own_model_size": "0.6B", "engine": "qwen", "model_size": "0.6B"},
+  {"advised": "qwen-tts-0.6B", "stored": "chatterbox_turbo", "own_engine": "qwen", "own_model_size": "0.6B", "engine": "qwen", "model_size": "0.6B"},
+  {"advised": "qwen-tts-0.6B", "stored": "luxtts", "own_engine": "qwen", "own_model_size": "0.6B", "engine": "qwen", "model_size": "0.6B"},
+  {"advised": "qwen-tts-1.7B", "stored": null, "own_engine": "qwen", "own_model_size": "1.7B", "engine": "qwen", "model_size": "1.7B"},
+  {"advised": "qwen-tts-1.7B", "stored": "qwen", "own_engine": "qwen", "own_model_size": "1.7B", "engine": "qwen", "model_size": "1.7B"},
+  {"advised": "qwen-tts-1.7B", "stored": "chatterbox_turbo", "own_engine": "qwen", "own_model_size": "1.7B", "engine": "qwen", "model_size": "1.7B"},
+  {"advised": "qwen-tts-1.7B", "stored": "luxtts", "own_engine": "qwen", "own_model_size": "1.7B", "engine": "qwen", "model_size": "1.7B"},
+  {"advised": "chatterbox-turbo", "stored": null, "own_engine": "chatterbox_turbo", "own_model_size": null, "engine": "chatterbox_turbo", "model_size": null},
+  {"advised": "chatterbox-turbo", "stored": "qwen", "own_engine": "chatterbox_turbo", "own_model_size": null, "engine": "chatterbox_turbo", "model_size": null},
+  {"advised": "chatterbox-turbo", "stored": "chatterbox_turbo", "own_engine": "chatterbox_turbo", "own_model_size": null, "engine": "chatterbox_turbo", "model_size": null},
+  {"advised": "chatterbox-turbo", "stored": "luxtts", "own_engine": "chatterbox_turbo", "own_model_size": null, "engine": "chatterbox_turbo", "model_size": null},
+  {"advised": "qwen-tts-0.6B", "stored": null, "preset": "kokoro", "own_engine": "kokoro", "own_model_size": null, "engine": "kokoro", "model_size": null}
+]

@@ -37,14 +37,13 @@ async def preview_effects(
     if error:
         raise HTTPException(status_code=400, detail=error)
 
-    all_versions = versions_mod.list_versions(generation_id, db)
-    clean_version = next((v for v in all_versions if v.effects_chain is None), None)
+    clean_version = versions_mod.clean_take(versions_mod.list_versions(generation_id, db))
     source_path = clean_version.audio_path if clean_version else gen.audio_path
     resolved_source_path = config.resolve_storage_path(source_path)
     if resolved_source_path is None or not resolved_source_path.exists():
         raise HTTPException(status_code=404, detail="Source audio file not found")
 
-    audio, sample_rate = await asyncio.to_thread(load_audio, str(resolved_source_path))
+    audio, sample_rate = await asyncio.to_thread(load_audio, str(resolved_source_path), None)
     processed = await asyncio.to_thread(apply_effects, audio, sample_rate, chain_dicts)
 
     from ..utils.synthetic import write_tagged
@@ -216,6 +215,27 @@ async def apply_effects_to_generation(
         source_version_id=source_version_id,
     )
 
+    return version
+
+
+@router.put("/generations/{generation_id}/timbre", response_model=models.GenerationVersionResponse)
+def set_generation_timbre(generation_id: str, data: models.ApplyEffectsRequest, db: Session = Depends(get_db)):
+    """Change the timbre of a finished sound without generating it again. An empty chain is the natural voice."""
+    from ..services import versions as versions_mod
+    from ..utils.effects import validate_effects_chain
+
+    gen = db.query(DBGeneration).filter_by(id=generation_id).first()
+    if not gen:
+        raise HTTPException(status_code=404, detail="Generation not found")
+    if (gen.status or "completed") != "completed":
+        raise HTTPException(status_code=400, detail="Generation is not completed")
+    chain = [e.model_dump() for e in data.effects_chain]
+    error = validate_effects_chain(chain)
+    if error:
+        raise HTTPException(status_code=400, detail=error)
+    version = versions_mod.set_timbre(generation_id, chain, db)
+    if not version:
+        raise HTTPException(status_code=404, detail="Source audio file not found")
     return version
 
 

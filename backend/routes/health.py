@@ -4,9 +4,10 @@ import asyncio
 import os
 import signal
 from pathlib import Path
+from typing import Optional
 
 import torch
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 
@@ -254,11 +255,16 @@ async def system_readiness(speech_model: str | None = None, db: Session = Depend
 
 @router.post("/system/accelerator/self-test", response_model=models.AcceleratorReport)
 async def rerun_accelerator_self_test():
-    """Run the GPU self-test again. Engines already loaded keep their device
-    until they reload; the next model load uses the new result."""
+    """Run the GPU self-test again. When its answer changes the device, loaded
+    models are unloaded so the next sentence really uses it."""
     from ..services import accelerator
+    from ..services.settings import _unload_models_for_device_change
 
-    return await asyncio.to_thread(accelerator.run_self_test)
+    before = accelerator.get_report()["selected"]
+    report = await asyncio.to_thread(accelerator.run_self_test)
+    if report["selected"] != before:
+        _unload_models_for_device_change()
+    return report
 
 
 @router.get("/health/filesystem", response_model=models.FilesystemHealthResponse)
@@ -329,11 +335,23 @@ async def filesystem_health():
     )
 
 
-@router.get("/report")
-async def error_report():
-    """A text the person can save and send: no typed text, no audio, no user name."""
+async def _build_report(request: Request, screen: Optional[dict] = None):
     from fastapi.responses import PlainTextResponse
 
-    from ..services import report
+    from .. import diagnose
 
-    return PlainTextResponse(await asyncio.to_thread(report.build))
+    server = request.scope.get("server")
+    port = server[1] if server else diagnose.APP_PORT
+    return PlainTextResponse(await asyncio.to_thread(diagnose.build, config.get_data_dir(), port, screen))
+
+
+@router.get("/report")
+async def error_report(request: Request):
+    """The text a person gives to their AI assistant: no typed text, no voice name, no audio, no user name."""
+    return await _build_report(request)
+
+
+@router.post("/report")
+async def problem_report(request: Request, screen: Optional[models.ReportScreen] = None):
+    """The same report, with what the screen shows."""
+    return await _build_report(request, screen.model_dump() if screen else None)

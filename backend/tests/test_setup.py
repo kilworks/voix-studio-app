@@ -303,3 +303,50 @@ async def test_starter_profile_avoids_a_name_already_in_use(db, profiles_dir):
     db.commit()
     profile = await setup_service.ensure_starter_profile(db, setup_service.get_tier("light"))
     assert profile.name == "Heart 2"
+
+
+# ── The voices delivered with the application ─────────────────────────
+
+
+def test_the_included_voices_are_advised_when_there_are_some(client, db, monkeypatch):
+    from backend.services import starter_voices
+
+    _cached(monkeypatch, set())
+    monkeypatch.setattr(setup_service, "_ram_total_mb", lambda: 32_000)
+    monkeypatch.setattr(setup_service, "_disk_free_mb", lambda path: 100_000)
+    assert "included" not in [t["id"] for t in client.get("/setup/check").json()["tiers"]]
+
+    # on the first start they are still being loaded
+    monkeypatch.setattr(starter_voices, "state", "loading")
+    assert client.get("/setup/check").json()["recommended_tier"] == "included"
+
+    monkeypatch.setattr(starter_voices, "state", "ready")
+    db.add(DBVoiceProfile(id="v", name="Guard", language="en", included=True))
+    db.commit()
+    body = client.get("/setup/check").json()
+    assert body["recommended_tier"] == body["tiers"][0]["id"] == "included"
+    assert body["tiers"][0]["models"][0]["model_name"].startswith("qwen-tts-")
+    done = client.post("/setup/complete", json={"starter_tier": "included", "starter_profile_id": "v"})
+    assert done.json()["starter_tier"] == "included"
+
+
+def test_a_pc_short_of_memory_gets_the_light_voice(client, monkeypatch):
+    from backend.services import starter_voices
+
+    monkeypatch.setattr(starter_voices, "state", "loading")
+    monkeypatch.setattr(setup_service, "_ram_total_mb", lambda: 6_000)
+    monkeypatch.setattr(setup_service, "_disk_free_mb", lambda path: 100_000)
+    assert client.get("/setup/check").json()["recommended_tier"] == "light"
+
+
+def test_the_card_that_arrives_after_the_voices_asks_for_no_second_download(client, monkeypatch):
+    from backend.backends import get_model_config
+    from backend.services import gpu_setup, starter_voices
+
+    monkeypatch.setattr(starter_voices, "state", "loading")
+    monkeypatch.setattr(gpu_setup, "recommended_size", lambda card: "1.7B")
+    size = lambda: client.get("/setup/check").json()["tiers"][0]["voice"]["model_size"]  # noqa: E731
+    _cached(monkeypatch, set())
+    assert size() == "1.7B"
+    _cached(monkeypatch, {get_model_config("qwen-tts-0.6B").hf_repo_id})
+    assert size() == "0.6B"

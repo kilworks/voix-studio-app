@@ -39,6 +39,7 @@ class VoiceProfile(Base):
     design_prompt = Column(Text, nullable=True)      # text description — only for designed
     default_engine = Column(String, nullable=True)   # auto-selected engine, locked for preset
     recommended_model = Column(String, nullable=True)  # carried by the voice file
+    included = Column(Boolean, nullable=False, default=False, server_default="0")  # delivered with the application
     # Free-form character prompt used by the compose button and the
     # personality-rewrite path on /generate. Describes *what* this voice
     # says and how, orthogonal to how it sounds (handled by the preset /
@@ -86,6 +87,8 @@ class Generation(Base):
     # Seconds the last successful run took, from leaving the queue to saved
     # audio (includes loading the model when it had to be loaded).
     generation_seconds = Column(Float, nullable=True)
+    # The effects asked for with this sound (JSON), so a failed one is tried again with its own, not the voice's
+    effects_chain = Column(Text, nullable=True)
     created_at = Column(DateTime, default=lambda: datetime.now(UTC), index=True)
 
 
@@ -292,6 +295,14 @@ class MCPClientBinding(Base):
     last_seen_at = Column(DateTime, nullable=True)
     created_at = Column(DateTime, default=lambda: datetime.now(UTC))
     updated_at = Column(DateTime, default=lambda: datetime.now(UTC), onupdate=lambda: datetime.now(UTC))
+
+
+class StarterVoice(Base):
+    """An included voice, or one of its tones, already dealt with: it is never loaded again, even once deleted by the person."""
+
+    __tablename__ = "starter_voices"
+
+    name = Column(String, primary_key=True)
 
 
 class SetupState(Base):

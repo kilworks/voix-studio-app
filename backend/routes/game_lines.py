@@ -1,6 +1,7 @@
 """Game lines endpoints."""
 
 import asyncio
+import logging
 import tempfile
 from pathlib import Path
 from typing import Optional
@@ -16,6 +17,8 @@ from ..database import Generation as DBGeneration
 from ..database import ProfileSample as DBProfileSample
 from ..database import get_db
 from ..services import game_lines, speakers
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/game", tags=["game lines"])
 
@@ -44,11 +47,19 @@ class NewLine(BaseModel):
     tone: str = Field("neutral", max_length=40)
 
 
+class LineModel(BaseModel):
+    engine: str
+    model_size: Optional[str] = None
+
+
 class Generate(BaseModel):
     mode: str = Field("changed", pattern="^(all|changed)$")
     takes: int = Field(1, ge=1, le=3)
     ids: Optional[list[str]] = None
-    model_size: str = Field("1.7B", pattern="^(1\\.7B|0\\.6B)$")
+    model_size: Optional[str] = Field(None, pattern="^(1\\.7B|0\\.6B)$")
+    engine: str = Field("qwen", pattern="^(qwen|added-copy-[a-z0-9-]{1,39})$")
+    # the model decided on screen for each voice (profile id); a voice not named here brings its own
+    models: dict[str, LineModel] = {}
 
 
 def _raise(error: Exception):
@@ -121,7 +132,8 @@ def edit_line(name: str, line_id: str, data: LineEdit):
 @router.post("/projects/{name}/generate")
 async def generate(name: str, data: Generate, db: Session = Depends(get_db)):
     try:
-        return await game_lines.generate(db, name, data.mode, data.takes, data.ids, "qwen", data.model_size)
+        return await game_lines.generate(db, name, data.mode, data.takes, data.ids, data.engine, data.model_size,
+                                         {voice: model.model_dump() for voice, model in data.models.items()})
     except (ValueError, LookupError) as error:
         _raise(error)
 
@@ -136,6 +148,7 @@ async def check_speakers(file: UploadFile = File(...)):
         try:
             return {"several": await asyncio.to_thread(speakers.several_speakers, path)}
         except Exception as error:  # unreadable audio or encoder not downloadable
+            logger.exception("Counting the people in a recording: %s bytes of %s", len(data), path.suffix)
             raise HTTPException(status_code=400, detail=str(error)) from error
 
 

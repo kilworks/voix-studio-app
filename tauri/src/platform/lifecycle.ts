@@ -20,6 +20,18 @@ class TauriLifecycle implements PlatformLifecycle {
     }
   }
 
+  problemReport(screen: string): Promise<string> {
+    return invoke<string>('problem_report', { screen });
+  }
+
+  claudeCodeFound(): Promise<boolean> {
+    return invoke<boolean>('claude_code_found');
+  }
+
+  fixWithClaudeCode(report: string): Promise<void> {
+    return invoke<void>('fix_with_claude_code', { report });
+  }
+
   async stopServer(): Promise<void> {
     try {
       await invoke('stop_server');

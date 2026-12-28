@@ -22,12 +22,12 @@ async def get_setup_status(db: Session = Depends(get_db)):
 
 
 @router.get("/check", response_model=models.SetupCheckResponse)
-async def get_setup_check(refresh: bool = False):
+async def get_setup_check(refresh: bool = False, db: Session = Depends(get_db)):
     """Run the system check and size the starter tiers for this machine.
 
     ``refresh=true`` re-runs the GPU self-test when this build has one.
     """
-    return await setup_service.run_check(refresh=refresh)
+    return await setup_service.run_check(db, refresh=refresh)
 
 
 @router.post("/starter-profile", response_model=models.VoiceProfileResponse)

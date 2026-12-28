@@ -1,0 +1,50 @@
+---
+title: "Adding a Model"
+description: "Use another voice model: from Hugging Face, from a folder, or through a voice server"
+---
+
+## Overview
+
+Open **Models**, then **Add a model**. There are three ways in: a Hugging Face model, a folder already on your PC, and a voice server you run yourself. Before anything is added, the screen shows what the model can do, its size and its licence.
+
+<Callout type="warn">
+  Added models are not tested by us. A model of an accepted family can still fail, or speak badly.
+</Callout>
+
+## Models that are read directly
+
+| Family | Files it needs | Voice |
+| --- | --- | --- |
+| Qwen3-TTS (Base, CustomVoice, VoiceDesign) | `config.json`, `model.safetensors`, `speech_tokenizer/` and the tokenizer files | copy, its own voices, or a description |
+| Chatterbox | `t3_cfg.safetensors`, `s3gen.safetensors`, `ve.safetensors`, `tokenizer.json` | copy |
+| Chatterbox Multilingual (v2) | `t3_mtl23ls_v2.safetensors`, `s3gen.safetensors`, `ve.safetensors`, `grapheme_mtl_merged_expanded_v1.json` | copy, every language except Chinese |
+| Chatterbox Turbo | `t3_turbo_v1.safetensors`, `s3gen_meanflow.safetensors`, `ve.safetensors` and the tokenizer files | copy |
+| Kokoro | `config.json`, one safetensors file of weights, `voices/*.safetensors` | its own voices |
+
+Only safetensors files are opened. Files in `.bin`, `.pt`, `.pth` or `.pkl` can run hidden code, so they are refused, and no code from a model is ever run.
+
+## Models that cannot come in, and what to do
+
+| Case | Why | What to do |
+| --- | --- | --- |
+| ONNX | no engine of the app reads a voice model in this format | use a voice server |
+| GGUF | made for llama.cpp programs | use a voice server |
+| MLX | made for Apple computers | find the original version, or use a voice server on a Mac |
+| LoRA alone | it is a small change to another model and cannot speak alone | find a version merged with its base model, in safetensors |
+| Restricted access | the author asks for an account and an agreement, and the app uses no account | accept the agreement on the page of the model, download the files, then add the folder |
+| Only `.bin`, `.pt` or `.pth` files | opening them can run hidden code | find a safetensors version, or use a voice server |
+| LuxTTS | a part of it only exists as `.bin` and `.pt` files | use a voice server |
+| TADA | it needs a file of a Meta model with restricted access | use a voice server |
+
+## Using a voice server
+
+A voice server is a program that runs the model and answers to `POST /v1/audio/speech`, the speech interface of OpenAI. These say they do: [Kokoro-FastAPI](https://github.com/remsky/Kokoro-FastAPI), [Chatterbox-TTS-Server](https://github.com/devnen/Chatterbox-TTS-Server), [LocalAI](https://github.com/mudler/LocalAI) and [vLLM-Omni](https://github.com/vllm-project/vllm-omni). We have not tested them. Each one says which models it runs.
+
+1. Install the server and start it with your model, by following its own page.
+2. In **Add a model**, open **Voice server**. Type its address (for example `http://127.0.0.1:8880`), the name of the model as the server knows it, and its voices.
+3. If it asks for a key, type it there. Windows keeps it, encrypted for your account. It is not written in the files of the app, its logs or its reports. Removing the server from **Models** deletes the key; uninstalling the app does not, so remove the server first.
+4. Tick **This server can copy a recorded voice** only if it reads `ref_audio` and `ref_text`, as vLLM-Omni does. The app compares the first sound with your recording, and refuses if it is another voice.
+
+A server on another computer receives your texts, and your recordings if it copies voices. The app asks you to accept that first. With an address in `http`, anyone on the way can read them, the key included.
+
+Every sound gets the watermark and the « Synthetic voice » notice, whatever the model.

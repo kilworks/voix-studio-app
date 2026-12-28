@@ -4,9 +4,15 @@ to avoid GPU contention.
 """
 
 import asyncio
-import traceback
+import logging
+import sys
 from dataclasses import dataclass
 from typing import Coroutine, Literal
+
+from ..utils.problems import CANCELLED, explain
+from ..utils.tasks import get_task_manager
+
+logger = logging.getLogger(__name__)
 
 # Keep references to fire-and-forget background tasks to prevent GC
 _background_tasks: set = set()
@@ -28,6 +34,19 @@ _running_generation_tasks: dict[str, asyncio.Task] = {}
 _cancelled_generation_ids: set[str] = set()
 # Arrival order of queued IDs, so the UI can show how far back a job is.
 _queue_order: list[str] = []
+
+
+def is_idle() -> bool:
+    """Nothing is being made, waiting or downloaded: the server can restart without losing it."""
+    clips = sys.modules.get("backend.clips.work")  # voices made from clips have their own workers; absent until used
+    helpers = sys.modules.get("backend.clips.weights")  # and their own download
+    return not (
+        _queued_generation_ids
+        or _running_generation_tasks
+        or get_task_manager().get_pending_downloads()
+        or (clips and clips._running)
+        or (helpers and helpers._download and helpers._download.is_alive())
+    )
 
 
 def create_background_task(coro) -> asyncio.Task:
@@ -58,11 +77,13 @@ async def _generation_worker():
             except asyncio.CancelledError:
                 if not task.cancelled():
                     raise
-        except Exception:
-            traceback.print_exc()
+                # Cancelled before its first step, the job could not write that itself
+                await _force_fail_if_active(job.generation_id, CANCELLED)
+        except Exception as e:
+            logger.exception("a sound of the queue broke")
             await _force_fail_if_active(
                 job.generation_id,
-                "Worker exited without writing terminal status",
+                explain(e),
             )
         finally:
             _running_generation_tasks.pop(job.generation_id, None)
@@ -94,7 +115,7 @@ async def _force_fail_if_active(generation_id: str, error: str) -> None:
         finally:
             db.close()
     except Exception:
-        traceback.print_exc()
+        logger.exception("could not mark a sound as failed")
 
 
 def enqueue_generation(generation_id: str, coro):

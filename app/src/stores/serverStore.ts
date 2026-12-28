@@ -28,7 +28,7 @@ function invalidateAllServerData() {
 }
 
 export function getDefaultServerUrl(): string {
-  const fallback = 'http://127.0.0.1:17831';
+  const fallback = import.meta.env.VITE_SERVER_URL || 'http://127.0.0.1:17831';
 
   if (!import.meta.env.PROD || typeof window === 'undefined') {
     return fallback;

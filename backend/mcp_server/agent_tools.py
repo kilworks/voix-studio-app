@@ -217,7 +217,7 @@ def register_agent_tools(mcp: FastMCP) -> None:
         for cfg in get_tts_model_configs():
             for code in cfg.languages:
                 engines_by_language.setdefault(code, set()).add(cfg.engine)
-        ordered_engines = list(TTS_ENGINES)
+        ordered_engines = [*TTS_ENGINES, *(cfg.engine for cfg in get_tts_model_configs() if cfg.added)]
         return {
             "languages": [
                 {

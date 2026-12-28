@@ -30,7 +30,7 @@ interface ListPaneHeaderProps {
 
 export function ListPaneHeader({ className, children }: ListPaneHeaderProps) {
   return (
-    <div className={cn('absolute top-0 left-0 right-0 z-20 px-4', className)}>{children}</div>
+    <div className={cn('absolute top-0 left-0 right-0 z-20 px-2 min-[1000px]:px-4', className)}>{children}</div>
   );
 }
 
@@ -49,7 +49,7 @@ interface ListPaneTitleProps {
 }
 
 export function ListPaneTitle({ className, children }: ListPaneTitleProps) {
-  return <h2 className={cn('text-2xl px-4 font-bold truncate', className)}>{children}</h2>;
+  return <h2 className={cn('min-w-0 font-display text-xl px-1 min-[1000px]:text-2xl min-[1000px]:px-4 text-white truncate', className)}>{children}</h2>;
 }
 
 interface ListPaneActionsProps {
@@ -75,7 +75,7 @@ export function ListPaneSearch({ value, onChange, placeholder, className }: List
         placeholder={placeholder}
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="h-9 text-sm rounded-full focus-visible:ring-0 focus-visible:ring-offset-0"
+        className="h-9 text-sm rounded-md"
       />
     </div>
   );

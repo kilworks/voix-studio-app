@@ -178,7 +178,7 @@ export function EffectsChainEditor({
               if (preset) loadPreset(preset);
             }}
           >
-            <SelectTrigger className="h-8 flex-1 text-xs focus:ring-0 focus:ring-offset-0">
+            <SelectTrigger aria-label={t('effects.chain.loadPreset')} className="h-8 flex-1 text-xs">
               <SelectValue placeholder={t('effects.chain.loadPreset')} />
             </SelectTrigger>
             <SelectContent>
@@ -239,7 +239,7 @@ export function EffectsChainEditor({
       {/* Add effect */}
       {availableEffects && (
         <Select onValueChange={addEffect}>
-          <SelectTrigger className="h-8 border-dashed text-xs text-muted-foreground focus:ring-0 focus:ring-offset-0">
+          <SelectTrigger aria-label={t('effects.chain.addEffect')} className="h-8 border-dashed text-xs text-muted-foreground">
             <Plus className="mr-1 h-3.5 w-3.5" />
             <SelectValue placeholder={t('effects.chain.addEffect')} />
           </SelectTrigger>
@@ -323,7 +323,7 @@ function SortableEffectItem({
 
         <button
           type="button"
-          className="p-0.5 text-muted-foreground/50 hover:text-muted-foreground cursor-grab active:cursor-grabbing touch-none"
+          className="p-0.5 text-muted-foreground hover:text-accent cursor-grab active:cursor-grabbing touch-none"
           {...attributes}
           {...listeners}
         >

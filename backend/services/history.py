@@ -4,6 +4,7 @@ Generation history management module.
 
 from typing import List, Optional, Tuple
 from datetime import UTC, datetime
+import json
 import logging
 import uuid
 import shutil
@@ -14,6 +15,7 @@ from sqlalchemy import or_
 from ..models import GenerationRequest, GenerationResponse, GenerationSource, HistoryQuery, HistoryResponse, HistoryListResponse, GenerationVersionResponse, EffectConfig
 from ..database import Generation as DBGeneration, GenerationVersion as DBGenerationVersion, StoryItem as DBStoryItem, VoiceProfile as DBVoiceProfile
 from .. import config
+from ..utils.problems import CANCELLED, explain
 
 logger = logging.getLogger(__name__)
 
@@ -102,6 +104,7 @@ async def create_generation(
     engine: Optional[str] = "qwen",
     model_size: Optional[str] = None,
     source: GenerationSource = "manual",
+    effects_chain: Optional[list] = None,
 ) -> GenerationResponse:
     """
     Create a new generation history entry.
@@ -123,6 +126,7 @@ async def create_generation(
             /generate calls; ``"personality_speak"`` for rows created
             by the /profiles/{id}/speak endpoint. Enables filtering the
             history view for personality-driven output.
+        effects_chain: Effects asked for with this sound; an empty list is « none »
 
     Returns:
         Created generation entry
@@ -140,6 +144,7 @@ async def create_generation(
         model_size=model_size,
         status=status,
         source=source,
+        effects_chain=None if effects_chain is None else json.dumps(effects_chain),
         created_at=datetime.now(UTC),
     )
 
@@ -163,13 +168,16 @@ async def update_generation_status(
     if not generation:
         return None
 
+    if error == CANCELLED and generation.audio_path:
+        # a new take given up: the sound made before is still there to be heard
+        status, error = "completed", None
     generation.status = status
     if audio_path is not None:
         generation.audio_path = audio_path
     if duration is not None:
         generation.duration = duration
     if error is not None:
-        generation.error = error
+        generation.error = explain(error)
 
     db.commit()
     db.refresh(generation)
@@ -268,6 +276,7 @@ async def list_generations(
             is_favorited=bool(generation.is_favorited),
             created_at=generation.created_at,
             generation_seconds=generation.generation_seconds,
+            effects_chain=generation.effects_chain,
             versions=versions,
             active_version_id=active_version_id,
         ))

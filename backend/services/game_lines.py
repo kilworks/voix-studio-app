@@ -10,6 +10,7 @@ import functools
 import hashlib
 import io
 import json
+import logging
 import os
 import re
 import threading
@@ -24,9 +25,14 @@ from fastapi import HTTPException
 
 from .. import config, models
 from ..database import Generation as DBGeneration
+from ..database import GenerationVersion as DBGenerationVersion
 from ..database import VoiceProfile as DBVoiceProfile
-from ..tuning import MAX_LINES, MAX_TEXT, TONE_ALIASES as ALIASES, TONES
+from ..tuning import MAX_LINES, MAX_TEXT, OLD_TONES, TONE_ALIASES as ALIASES, TONES
+from ..utils.problems import CANCELLED, explain
 from ..utils.synthetic import COMMENT, write_tagged
+from .profiles import own_model
+
+logger = logging.getLogger(__name__)
 
 COLUMNS = {"id": ("identifiant", "id"), "character": ("personnage", "character"),
            "text": ("texte", "text"), "tone": ("ton", "tone")}
@@ -53,12 +59,20 @@ class Conflict(Exception):
         self.current = current
 
 
-def tone_name(value: str):
+def tone_name(value: str, old: bool = False):
+    """The tone a word means, or None. ``old`` also reads the tones that are no longer offered."""
     plain = unicodedata.normalize("NFKD", value.strip().lower()).encode("ascii", "ignore").decode()
     if not plain and value.strip():
         return None
     plain = ALIASES.get(plain, plain)
-    return plain if plain in TONES else None
+    return plain if plain in TONES or (old and plain in OLD_TONES) else None
+
+
+def split_tone(name: str):
+    """« Name (tone) » -> (Name, tone). Anything else is a whole name, without tone."""
+    match = re.fullmatch(r"(.+?) \(([^()]+)\)", name)
+    tone = tone_name(match.group(2), old=True) if match else None
+    return (match.group(1), tone) if tone else (name, None)
 
 
 def voices(db):
@@ -68,9 +82,7 @@ def voices(db):
         # only cloned voices can speak a line with the cloning engines offered here
         if getattr(profile, "voice_type", "cloned") not in (None, "cloned"):
             continue
-        match = re.fullmatch(r"(.+?) \(([^()]+)\)", profile.name)
-        tone = tone_name(match.group(2)) if match else None
-        name = match.group(1) if tone else profile.name
+        name, tone = split_tone(profile.name)
         if (tone or "neutral") in found.get(name, {}):
             # « Guard » and « Guard (neutral) » are two voices: neither replaces the other
             name, tone = profile.name, None
@@ -110,10 +122,11 @@ def load(name: str) -> dict:
             try:
                 project = json.loads(candidate.read_text(encoding="utf-8"))
                 for line in project.get("lines", []):  # a project made by an older version
-                    line["tone"] = tone_name(line["tone"]) or line["tone"]
+                    line["tone"] = tone_name(line["tone"], old=True) or line["tone"]
                 return project
             except (OSError, ValueError):
-                continue
+                logger.exception("Opening a game project: a readable %s file expected, %s bytes found", candidate.suffix,
+                                 candidate.stat().st_size if candidate.exists() else "no file, 0")
     raise ValueError("This project file is damaged and has no usable copy.")
 
 
@@ -239,17 +252,20 @@ def add_line(name: str, line: dict) -> None:
 
 
 def _target(project, by_name, line):
-    """(profile_id, problem) for a line: the voice of its character in the tone asked."""
+    """(profile_id, problem) for a line: the voice of its character in the tone asked.
+
+    A tone no longer offered has both: the voice of the takes already made, and why no new one is.
+    """
     voice = project["cast"].get(line["character"], "")
     tones = by_name.get(voice)
     if not tones:
         return "", "no_voice"
-    tone = tone_name(line["tone"])
+    tone = tone_name(line["tone"], old=True)
     if tone not in tones:
         return "", "no_tone"  # never replaced by another tone in silence
     if not 0 < len(line["text"]) <= MAX_TEXT:
         return "", "bad_text"
-    return tones[tone], ""
+    return tones[tone], "old_tone" if tone in OLD_TONES else ""
 
 
 def view(db, name: str) -> dict:
@@ -257,13 +273,20 @@ def view(db, name: str) -> dict:
     by_name = {voice["name"]: voice["tones"] for voice in voices(db)}
     ids = [take for line in project["lines"] for take in line["takes"]]
     found = {g.id: g for g in db.query(DBGeneration).filter(DBGeneration.id.in_(ids))} if ids else {}
+    # the timbre heard in each take, and the one now kept with its voice
+    heard = {v.generation_id: json.loads(v.effects_chain or "[]") for v in db.query(DBGenerationVersion).filter(
+        DBGenerationVersion.generation_id.in_(ids), DBGenerationVersion.is_default)} if ids else {}
+    kept = {p.id: json.loads(p.effects_chain or "[]") for p in db.query(DBVoiceProfile)}
     lines = []
     for line in project["lines"]:
         profile_id, problem = _target(project, by_name, line)
-        takes = [found[i] for i in line["takes"] if i in found]
+        # a take stopped by the person never existed: the line is to do again, not failed
+        takes = [found[i] for i in line["takes"] if i in found and found[i].error != CANCELLED]
         current = [t for t in takes if t.profile_id == profile_id and t.text == line["text"]]
         ok = [t for t in current if t.status == "completed"]
         chosen = next((t for t in ok if t.id == line["chosen"]), ok[-1] if ok else None)
+        if problem == "old_tone" and chosen:
+            problem = ""
         if problem:
             state = "blocked"
         elif line.get("error") and not ok:
@@ -277,9 +300,13 @@ def view(db, name: str) -> dict:
         else:
             state = "stale" if takes else "todo"
         lines.append({**{k: line[k] for k in ("id", "character", "text", "tone", "version")},
-                      "state": state, "problem": problem, "chosen": chosen.id if chosen else "",
-                      "takes": [{"id": t.id, "duration": t.duration or 0} for t in ok],
-                      "error": line.get("error") or ((current[-1].error or "") if current else "") if state == "failed" else ""})
+                      "state": state, "problem": problem,
+                      "running": [t.id for t in current if t.status not in ("completed", "failed")], "chosen": chosen.id if chosen else "",
+                      "takes": [{"id": t.id, "duration": t.duration or 0,
+                                 # what to apply to follow the voice; null when it already sounds like it
+                                 "timbre": kept[profile_id] if heard.get(t.id, []) != kept[profile_id] else None}
+                                for t in ok],
+                      "error": line.get("error") or (explain(current[-1].error) if current else "") if state == "failed" else ""})
     characters = sorted({line["character"] for line in project["lines"]})
     return {"name": name, "lines": lines,
             "characters": [{"name": c, "voice": project["cast"].get(c, "")} for c in characters]}
@@ -299,15 +326,16 @@ def _update_line(name: str, line_id: str, take: str | None = None, error: str | 
     save(name, project)
 
 
-def _model_for(db, profile_id: str, engine: str, model_size: str) -> dict:
-    """The model recommended for this voice, else the one asked for."""
-    wanted = db.query(DBVoiceProfile.recommended_model).filter_by(id=profile_id).scalar()
-    if wanted == "chatterbox-turbo":
-        return {"engine": "chatterbox_turbo", "model_size": model_size}
-    return {"engine": engine, "model_size": wanted.removeprefix("qwen-tts-") if wanted else model_size}
+def _model_for(db, profile_id: str, engine: str, model_size: str | None, asked: dict) -> dict:
+    """The model asked for this voice, taken as it is; else its own engine, with the size asked for the project first."""
+    if profile_id in asked:
+        return asked[profile_id]
+    own_engine, own_size = own_model(db.get(DBVoiceProfile, profile_id))
+    return {"engine": own_engine or engine, "model_size": model_size or own_size}
 
 
-async def generate(db, name: str, mode: str, takes: int, ids, engine: str, model_size: str) -> dict:
+async def generate(db, name: str, mode: str, takes: int, ids, engine: str, model_size: str | None = None,
+                   asked: dict | None = None) -> dict:
     """``mode`` « all » redoes everything, « changed » only what has no up-to-date sound."""
     from ..routes.generations import generate_speech
 
@@ -325,14 +353,18 @@ async def generate(db, name: str, mode: str, takes: int, ids, engine: str, model
             skipped += 1
             continue
         _update_line(name, line["id"], error="")
+        model = _model_for(db, profile_id, engine, model_size, asked or {})
         try:
             for _ in range(takes):
                 generation = await generate_speech(models.GenerationRequest(
                     profile_id=profile_id, text=line["text"], language="en",
-                    **_model_for(db, profile_id, engine, model_size), require_downloaded=True), db)
+                    **model, require_downloaded=True), db)
                 _update_line(name, line["id"], take=generation.id)
                 queued += 1
         except HTTPException as refused:
+            # the reason is shown on the line: it can name the voice, so it stays out of the log
+            logger.error("Asking for a game line: refused with status %s (engine %s, size %s)", refused.status_code,
+                         model["engine"], model["model_size"])
             detail = refused.detail if isinstance(refused.detail, str) else str(refused.detail.get("message", refused.detail))
             if refused.status_code == 409:  # the model is missing: every line would fail the same way
                 raise

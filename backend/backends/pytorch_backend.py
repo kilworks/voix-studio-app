@@ -3,7 +3,6 @@ PyTorch backend implementation for TTS and STT.
 """
 
 from typing import Optional, List, Tuple
-import asyncio
 import logging
 import torch
 import numpy as np
@@ -15,7 +14,9 @@ WHISPER_SAMPLE_RATE = 16000
 WHISPER_WINDOW_SAMPLES = 30 * WHISPER_SAMPLE_RATE
 
 from . import TTSBackend, STTBackend, LANGUAGE_CODE_TO_NAME, WHISPER_HF_REPOS
+from ..utils.model_lock import alone, load_alone, run_alone
 from .base import (
+    run_stoppable,
     is_model_cached,
     get_torch_device,
     empty_device_cache,
@@ -79,18 +80,17 @@ class PyTorchTTSBackend:
         if self.model is not None and self._current_model_size == model_size:
             return
 
-        # Unload existing model if different size requested
-        if self.model is not None and self._current_model_size != model_size:
-            self.unload_model()
-
-        # Run blocking load in thread pool
-        await asyncio.to_thread(self._load_model_sync, model_size)
+        await load_alone(
+            self,
+            lambda: self.model is not None and self._current_model_size == model_size,
+            self._load_model_sync,
+            model_size,
+        )
 
     # Alias for compatibility
     load_model = load_model_async
 
     def _load_model_sync(self, model_size: str):
-        """Synchronous model loading."""
         model_name = f"qwen-tts-{model_size}"
         is_cached = self._is_model_cached(model_size)
         # Re-resolve per load: the GPU self-test or device preference may have changed.
@@ -128,6 +128,7 @@ class PyTorchTTSBackend:
         self.model_size = model_size
         logger.info("TTS model %s loaded successfully", model_size)
 
+    @alone
     def unload_model(self):
         """Unload the model to free memory."""
         if self.model is not None:
@@ -187,7 +188,7 @@ class PyTorchTTSBackend:
             )
 
         # Run blocking operation in thread pool
-        voice_prompt_items = await asyncio.to_thread(_create_prompt_sync)
+        voice_prompt_items = await run_alone(_create_prompt_sync)
 
         # Cache if enabled
         if use_cache:
@@ -245,7 +246,7 @@ class PyTorchTTSBackend:
             return wavs[0], sample_rate
 
         # Run blocking inference in thread pool to avoid blocking event loop
-        audio, sample_rate = await asyncio.to_thread(_generate_sync)
+        audio, sample_rate = await run_stoppable(_generate_sync, self.model.model.talker)
 
         return audio, sample_rate
 
@@ -284,7 +285,12 @@ class PyTorchSTTBackend:
         if self.model is not None and self.model_size == model_size:
             return
 
-        await asyncio.to_thread(self._load_model_sync, model_size)
+        await load_alone(
+            self,
+            lambda: self.model is not None and self.model_size == model_size,
+            self._load_model_sync,
+            model_size,
+        )
 
     # Alias for compatibility
     load_model = load_model_async
@@ -309,6 +315,7 @@ class PyTorchSTTBackend:
         self.model_size = model_size
         logger.info("Whisper model %s loaded successfully", model_size)
 
+    @alone
     def unload_model(self):
         """Unload the model to free memory."""
         if self.model is not None:
@@ -409,4 +416,4 @@ class PyTorchSTTBackend:
             return transcription.strip()
 
         # Run blocking transcription in thread pool
-        return await asyncio.to_thread(_transcribe_sync)
+        return await run_alone(_transcribe_sync)

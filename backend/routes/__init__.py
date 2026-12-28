@@ -16,6 +16,7 @@ def register_routers(app: FastAPI) -> None:
     from .stories import router as stories_router
     from .effects import router as effects_router
     from .audio import router as audio_router
+    from .added_models import router as added_models_router
     from .models import router as models_router
     from .settings import router as settings_router
     from .tasks import router as tasks_router
@@ -31,8 +32,12 @@ def register_routers(app: FastAPI) -> None:
     from .setup import router as setup_router
 
     from .game_lines import router as game_lines_router
+    from .starter_voices import router as starter_voices_router
+    from .voice_from_clips import router as voice_from_clips_router
 
     app.include_router(game_lines_router)
+    app.include_router(starter_voices_router)
+    app.include_router(voice_from_clips_router)
     app.include_router(health_router)
     app.include_router(setup_router)
     app.include_router(profiles_router)
@@ -45,6 +50,7 @@ def register_routers(app: FastAPI) -> None:
     app.include_router(stories_router)
     app.include_router(effects_router)
     app.include_router(audio_router)
+    app.include_router(added_models_router)
     app.include_router(models_router)
     app.include_router(settings_router)
     app.include_router(tasks_router)

@@ -9,6 +9,7 @@ from .. import models
 from ..backends import get_llm_model_configs, load_llm_model
 from ..services import llm
 from ..services.task_queue import create_background_task
+from ..utils.problems import explain
 from ..utils.tasks import get_task_manager
 
 logger = logging.getLogger(__name__)
@@ -53,7 +54,7 @@ async def llm_generate(request: models.LLMGenerateRequest):
                     await load_llm_model(backend, model_size)
                     task_manager.complete_download(progress_model_name)
                 except Exception as e:
-                    task_manager.error_download(progress_model_name, str(e))
+                    task_manager.error_download(progress_model_name, explain(e))
 
             task_manager.start_download(progress_model_name)
             create_background_task(download_llm_background())

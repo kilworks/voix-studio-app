@@ -1,6 +1,7 @@
 """TTS generation endpoints."""
 
 import asyncio
+import json
 import logging
 import uuid
 from pathlib import Path
@@ -12,9 +13,10 @@ from sqlalchemy.orm import Session
 from .. import config, models
 from ..services import history, personality, profiles, settings as settings_service, tts
 from ..database import Generation as DBGeneration, VoiceProfile as DBVoiceProfile, get_db
-from ..services.generation import release_generation_memory, run_generation
+from ..services.generation import on_card_or_processor, release_generation_memory, run_generation
 from ..services.task_queue import cancel_generation as cancel_generation_job, enqueue_generation
 from ..utils.audio import load_audio
+from ..utils.problems import CANCELLED, explain
 from ..utils.tasks import get_task_manager
 
 logger = logging.getLogger(__name__)
@@ -49,8 +51,22 @@ def _get_or_create_import_profile(db: Session) -> DBVoiceProfile:
     return row
 
 
+def _saved_timbre(profile_id: str, db: Session):
+    """The effects chain kept with the voice, or None."""
+    row = db.query(DBVoiceProfile).filter_by(id=profile_id).first()
+    try:
+        return json.loads(row.effects_chain) if row and row.effects_chain else None
+    except ValueError:
+        return None
+
+
 def _resolve_generation_engine(data: models.GenerationRequest, profile) -> str:
     return data.engine or profiles.default_engine_for_profile(profile)
+
+
+def _resolve_model_size(data: models.GenerationRequest, profile, engine: str) -> str:
+    asked = data.model_size if "model_size" in data.model_fields_set else None
+    return asked or profiles.default_model_size(profile, engine) or "1.7B"
 
 
 @router.post(
@@ -86,7 +102,7 @@ async def generate_speech(
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
-    model_size = (data.model_size or "1.7B") if engine_has_model_sizes(engine) else None
+    model_size = _resolve_model_size(data, profile, engine) if engine_has_model_sizes(engine) else None
 
     if data.require_downloaded:
         from ..services.readiness import require_speech_model_downloaded
@@ -114,8 +130,14 @@ async def generate_speech(
         if not source:
             resolved_source = "personality_speak"
 
+    if data.effects_chain is not None:
+        effects_chain_config = [e.model_dump() for e in data.effects_chain]
+    else:
+        effects_chain_config = _saved_timbre(data.profile_id, db)
+
     generation = await history.create_generation(
         profile_id=data.profile_id,
+        effects_chain=effects_chain_config or [],
         text=text,
         language=data.language,
         audio_path="",
@@ -135,19 +157,6 @@ async def generate_speech(
         profile_id=data.profile_id,
         text=text,
     )
-
-    effects_chain_config = None
-    if data.effects_chain is not None:
-        effects_chain_config = [e.model_dump() for e in data.effects_chain]
-    else:
-        import json as _json
-
-        profile_obj = db.query(DBVoiceProfile).filter_by(id=data.profile_id).first()
-        if profile_obj and profile_obj.effects_chain:
-            try:
-                effects_chain_config = _json.loads(profile_obj.effects_chain)
-            except Exception:
-                pass
 
     enqueue_generation(
         generation_id,
@@ -205,6 +214,7 @@ async def retry_generation(generation_id: str, db: Session = Depends(get_db)):
             engine=gen.engine or "qwen",
             model_size=gen.model_size or "1.7B",
             seed=gen.seed,
+            effects_chain=json.loads(gen.effects_chain) if gen.effects_chain else _saved_timbre(gen.profile_id, db),
             instruct=gen.instruct,
             mode="retry",
         )
@@ -280,7 +290,7 @@ async def cancel_generation(generation_id: str, db: Session = Depends(get_db)):
             generation_id=generation_id,
             status="failed",
             db=db,
-            error="Generation orphaned by worker",
+            error=CANCELLED,  # the person asked for it
         )
         return {"message": "Orphaned generation cleared"}
 
@@ -291,7 +301,7 @@ async def cancel_generation(generation_id: str, db: Session = Depends(get_db)):
             generation_id=generation_id,
             status="failed",
             db=db,
-            error="Generation cancelled",
+            error=CANCELLED,
         )
         return {"message": "Queued generation cancelled"}
 
@@ -316,7 +326,7 @@ async def get_generation_status(generation_id: str, db: Session = Depends(get_db
                     "id": gen.id,
                     "status": gen.status or "completed",
                     "duration": gen.duration,
-                    "error": gen.error,
+                    "error": explain(gen.error) if gen.error else None,
                     # Agent-originated sources ("mcp", "rest") skip main-window
                     # autoplay — the floating pill plays those directly.
                     "source": gen.source,
@@ -365,17 +375,9 @@ async def stream_speech(
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     tts_model = get_tts_backend_for_engine(engine)
-    model_size = data.model_size or "1.7B"
+    model_size = _resolve_model_size(data, profile, engine)
 
     await ensure_model_cached_or_raise(engine, model_size)
-    await load_engine_model(engine, model_size)
-
-    voice_prompt = await profiles.create_voice_prompt_for_profile(
-        data.profile_id,
-        db,
-        engine=engine,
-    )
-
     from ..utils.chunked_tts import generate_chunked_for_engine
 
     trim_fn = None
@@ -389,8 +391,14 @@ async def stream_speech(
 
         runaway_detector = has_tts_runaway
 
-    try:
-        audio, sample_rate = await generate_chunked_for_engine(
+    async def speak():
+        await load_engine_model(engine, model_size)
+        voice_prompt = await profiles.create_voice_prompt_for_profile(
+            data.profile_id,
+            db,
+            engine=engine,
+        )
+        return await generate_chunked_for_engine(
             tts_model,
             data.text,
             voice_prompt,
@@ -403,6 +411,9 @@ async def stream_speech(
             trim_fn=trim_fn,
             runaway_detector=runaway_detector,
         )
+
+    try:
+        audio, sample_rate = await on_card_or_processor(speak)
     finally:
         release_generation_memory(tts_model)
 
@@ -420,7 +431,7 @@ async def stream_speech(
     if effects_chain_config:
         from ..utils.effects import apply_effects
 
-        audio = apply_effects(audio, sample_rate, effects_chain_config)
+        audio = await asyncio.to_thread(apply_effects, audio, sample_rate, effects_chain_config)
 
     if data.normalize:
         from ..utils.audio import normalize_audio

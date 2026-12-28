@@ -22,10 +22,8 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { apiClient } from '@/lib/api/client';
-import { BOTTOM_SAFE_AREA_PADDING } from '@/lib/constants/ui';
 import { cn } from '@/lib/utils/cn';
 import { usePlatform } from '@/platform/PlatformContext';
-import { usePlayerStore } from '@/stores/playerStore';
 
 interface AudioDevice {
   id: string;
@@ -40,8 +38,6 @@ export function AudioTab() {
   const [editingChannel, setEditingChannel] = useState<string | null>(null);
   const [selectedChannelId, setSelectedChannelId] = useState<string | null>(null);
   const queryClient = useQueryClient();
-  const audioUrl = usePlayerStore((state) => state.audioUrl);
-  const isPlayerVisible = !!audioUrl;
 
   const { data: channels, isLoading: channelsLoading } = useQuery({
     queryKey: ['channels'],
@@ -154,7 +150,6 @@ export function AudioTab() {
         <div
           className={cn(
             'flex flex-col min-h-0 overflow-y-auto',
-            isPlayerVisible && BOTTOM_SAFE_AREA_PADDING,
           )}
         >
           {allChannels.length === 0 ? (
@@ -265,7 +260,6 @@ export function AudioTab() {
         <div
           className={cn(
             'flex flex-col min-h-0 overflow-y-auto',
-            isPlayerVisible && BOTTOM_SAFE_AREA_PADDING,
           )}
         >
           <div className="shrink-0 mb-4">

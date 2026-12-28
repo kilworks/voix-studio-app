@@ -19,6 +19,9 @@ import {
 } from 'lucide-react';
 import { useCallback, useMemo, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
+import { DebugButton } from '@/components/DebugWithAi/DebugWithAi';
+import { AddedModelFacts } from '@/components/ModelsTab/AddedModelFacts';
+import { AddModel } from '@/components/ModelsTab/AddModel';
 import { ModelLicenceBadge } from '@/components/ModelLicenceBadge';
 import {
   AlertDialog,
@@ -84,11 +87,11 @@ const MODEL_DESCRIPTIONS: Record<string, string> = {
   'whisper-turbo':
     'Whisper Large v3 Turbo. Pruned for significantly faster inference while maintaining near-large accuracy.',
   'qwen3-0.6b':
-    'Qwen3 0.6B — smallest of the Qwen3 instruct family. Very fast on CPU, runs at ~400 MB quantized on Apple Silicon. Good for dictation refinement and short completions.',
+    'Qwen3 0.6B: smallest of the Qwen3 instruct family. Very fast on CPU. Good for dictation refinement and short completions.',
   'qwen3-1.7b':
-    'Qwen3 1.7B — balanced size and quality. Handles subtle self-corrections and technical vocabulary better than the 0.6B. Runs at ~1.1 GB quantized on Apple Silicon.',
+    'Qwen3 1.7B: balanced size and quality. Handles subtle self-corrections and technical vocabulary better than the 0.6B.',
   'qwen3-4b':
-    'Qwen3 4B — highest quality local refinement and longer-form reasoning. ~2.5 GB quantized on Apple Silicon, ~8 GB at full precision on PyTorch.',
+    'Qwen3 4B: highest quality local refinement and longer-form reasoning.',
 };
 
 function formatDownloads(n: number): string {
@@ -119,7 +122,7 @@ function formatPipelineTag(tag: string): string {
 
 function formatBytes(bytes: number): string {
   if (bytes === 0) return '0 B';
-  const k = 1024;
+  const k = 1000;
   const sizes = ['B', 'KB', 'MB', 'GB'];
   const i = Math.floor(Math.log(bytes) / Math.log(k));
   return `${(bytes / k ** i).toFixed(1)} ${sizes[i]}`;
@@ -250,6 +253,7 @@ export function ModelManagement() {
     name: string;
     displayName: string;
     sizeMb?: number;
+    source?: string;
   } | null>(null);
 
   const handleDownload = async (modelName: string) => {
@@ -385,8 +389,8 @@ export function ModelManagement() {
 
   const formatSize = (sizeMb?: number): string => {
     if (!sizeMb) return t('models.unknownSize');
-    if (sizeMb < 1024) return `${sizeMb.toFixed(1)} MB`;
-    return `${(sizeMb / 1024).toFixed(2)} GB`;
+    if (sizeMb < 1000) return `${sizeMb.toFixed(1)} MB`;
+    return `${(sizeMb / 1000).toFixed(2)} GB`;
   };
 
   const getModelState = (model: ModelStatus) => {
@@ -413,14 +417,23 @@ export function ModelManagement() {
         m.model_name.startsWith('chatterbox') ||
         m.model_name.startsWith('tada') ||
         m.model_name.startsWith('kokoro') ||
-        m.model_name.startsWith('omnivoice'),
+        m.model_name.startsWith('omnivoice') ||
+        m.added?.source === 'app',
     ) ?? [];
+  const addedModels =
+    modelStatus?.models.filter((m) => m.added && m.added.source !== 'app') ?? [];
   const whisperModels = modelStatus?.models.filter((m) => m.model_name.startsWith('whisper')) ?? [];
   const llmModels = modelStatus?.models.filter((m) => m.model_name.startsWith('qwen3-')) ?? [];
 
   // Build sections
+  // What copies a voice, and what is already here, stay in sight
+  const main = voiceModels.filter((m) => m.model_name.startsWith('qwen-tts') || m.downloaded);
   const sections: { label: string; models: ModelStatus[] }[] = [
-    { label: t('models.sections.voiceGeneration'), models: voiceModels },
+    { label: t('models.sections.voiceGeneration'), models: main },
+    {
+      label: t('models.sections.otherVoices'),
+      models: voiceModels.filter((m) => !main.includes(m)),
+    },
     { label: t('models.sections.transcription'), models: whisperModels },
     { label: t('models.sections.languageModels'), models: llmModels },
   ];
@@ -441,12 +454,147 @@ export function ModelManagement() {
     (hfModelInfo?.cardData?.license ||
       hfModelInfo?.tags?.find((tag) => tag.startsWith('license:'))?.replace('license:', ''));
 
+  const spoken = voiceModels.find((m) => /^qwen-tts-(1\.7|0\.6)B$/.test(m.model_name) && m.downloaded);
+  // An engine of the app that needs no file has nothing to delete
+  const deleteButton = freshSelectedModel &&
+    !(freshSelectedModel.added?.source === 'app' && !freshSelectedModel.size_mb) && (
+      <Button
+        size="sm"
+        onClick={() => {
+          setModelToDelete({
+            name: freshSelectedModel.model_name,
+            displayName: freshSelectedModel.display_name,
+            sizeMb: freshSelectedModel.size_mb,
+            source: freshSelectedModel.added?.source,
+          });
+          setDeleteDialogOpen(true);
+        }}
+        variant="outline"
+        disabled={freshSelectedModel.loaded}
+        title={
+          freshSelectedModel.loaded
+            ? t('models.actions.unloadFirst')
+            : t('models.actions.deleteModel')
+        }
+        className="flex-1"
+      >
+        <Trash2 className="h-4 w-4 mr-2" />
+        {t(
+          freshSelectedModel.added && freshSelectedModel.added.source !== 'app'
+            ? 'models.add.removeButton'
+            : 'models.actions.deleteModel',
+        )}
+      </Button>
+    );
+
+  const renderSection = (section: (typeof sections)[number]) => (
+            <div key={section.label}>
+              <h2 className="mb-2 text-xs font-extrabold uppercase tracking-widest text-accent">
+                {section.label}
+              </h2>
+              <div className="border rounded-lg divide-y overflow-hidden">
+                {section.models.map((model) => {
+                  const { isDownloading, hasError } = getModelState(model);
+                  return (
+                    <button
+                      key={model.model_name}
+                      type="button"
+                      onClick={() => openModelDetail(model)}
+                      className="w-full flex items-center gap-3 px-3 py-2.5 text-left hover:bg-muted/50 transition-colors group"
+                    >
+                      {/* Status indicator */}
+                      <div className="shrink-0">
+                        {hasError ? (
+                          <CircleX className="h-4 w-4 text-destructive" />
+                        ) : isDownloading ? (
+                          <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
+                        ) : model.loaded ? (
+                          <CircleCheck className="h-4 w-4 text-accent" />
+                        ) : model.downloaded ? (
+                          <CircleCheck className="h-4 w-4 text-foreground" />
+                        ) : (
+                          <Download className="h-4 w-4 text-muted-foreground" />
+                        )}
+                      </div>
+
+                      {/* Name + inline progress */}
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span className="text-sm font-medium">{model.display_name}</span>
+                          <ModelLicenceBadge
+                            licence={model.licence}
+                            commercialUse={model.commercial_use}
+                          />
+                        </div>
+                        {model.added && model.added.source !== 'app' && (
+                      <div className="text-xs text-muted-foreground">
+                        {t('models.add.notTested')}
+                      </div>
+                    )}
+                    {model.unavailable_reason && (
+                          <div className="text-xs text-muted-foreground">
+                            {model.unavailable_reason}
+                          </div>
+                        )}
+                        {isDownloading &&
+                          (() => {
+                            const dl = downloadProgressMap.get(model.model_name);
+                            const pct = dl?.progress ?? 0;
+                            const hasProgress = dl && dl.total && dl.total > 0;
+                            return (
+                              <div className="mt-1 space-y-0.5">
+                                <Progress value={hasProgress ? pct : undefined} className="h-1" />
+                                <div className="text-[10px] text-muted-foreground truncate">
+                                  {hasProgress
+                                    ? `${formatBytes(dl.current ?? 0)} / ${formatBytes(dl.total!)} (${pct.toFixed(0)}%)`
+                                    : dl?.filename || t('models.progress.connecting')}
+                                </div>
+                              </div>
+                            );
+                          })()}
+                      </div>
+
+                      {/* Right side info */}
+                      <div className="shrink-0 flex items-center gap-2">
+                        {hasError && (
+                          <Badge variant="destructive" className="text-[10px] h-5">
+                            {t('common.error')}
+                          </Badge>
+                        )}
+                        {model.loaded && (
+                          <Badge className="text-[10px] h-5 bg-accent/15 text-accent border-accent/30 hover:bg-accent/15">
+                            {t('models.status.loaded')}
+                          </Badge>
+                        )}
+                        {!!model.size_mb && !isDownloading && !hasError && (
+                          <span className="text-sm text-muted-foreground">
+                            {model.downloaded
+                              ? t('models.here', { size: formatSize(model.size_mb) })
+                              : t('models.toDownload', { size: formatSize(model.size_mb) })}
+                          </span>
+                        )}
+
+                        <ChevronRight className="h-4 w-4 text-muted-foreground group-hover:text-accent transition-colors" />
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          );
+
   return (
     <div className="flex flex-col h-full">
       {/* Header */}
       <div className="shrink-0 pb-4">
-        <h1 className="text-lg font-semibold">{t('models.title')}</h1>
-        <p className="text-sm text-muted-foreground">{t('models.subtitle')}</p>
+        <h1 className="text-2xl">{t('models.title')}</h1>
+        <p className="text-sm text-muted-foreground">
+          {t(
+            modelStatus?.models.some((m) => m.added?.leaves_pc)
+              ? 'models.subtitleServer'
+              : 'models.subtitle',
+          )}
+        </p>
       </div>
 
       {/* Model storage location */}
@@ -456,7 +604,7 @@ export function ModelManagement() {
             <div className="min-w-0">
               <span className="text-xs text-muted-foreground">{t('models.storage.location')}</span>
               <p
-                className="text-xs font-mono text-muted-foreground/70 truncate"
+                className="text-xs font-mono text-muted-foreground truncate"
                 title={cacheDir.path}
               >
                 {cacheDir.path}
@@ -531,94 +679,19 @@ export function ModelManagement() {
         </div>
       ) : modelStatus ? (
         <div className="flex-1 min-h-0 overflow-y-auto space-y-6 pb-6">
-          {sections.map((section) => (
-            <div key={section.label}>
-              <h2 className="text-xs font-medium text-muted-foreground uppercase tracking-wider mb-1 px-1">
-                {section.label}
-              </h2>
-              <div className="border rounded-lg divide-y overflow-hidden">
-                {section.models.map((model) => {
-                  const { isDownloading, hasError } = getModelState(model);
-                  return (
-                    <button
-                      key={model.model_name}
-                      type="button"
-                      onClick={() => openModelDetail(model)}
-                      className="w-full flex items-center gap-3 px-3 py-2.5 text-left hover:bg-muted/50 transition-colors group"
-                    >
-                      {/* Status indicator */}
-                      <div className="shrink-0">
-                        {hasError ? (
-                          <CircleX className="h-4 w-4 text-destructive" />
-                        ) : isDownloading ? (
-                          <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
-                        ) : model.loaded ? (
-                          <CircleCheck className="h-4 w-4 text-accent" />
-                        ) : model.downloaded ? (
-                          <CircleCheck className="h-4 w-4 text-emerald-500" />
-                        ) : (
-                          <Download className="h-4 w-4 text-muted-foreground/50" />
-                        )}
-                      </div>
-
-                      {/* Name + inline progress */}
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-1.5 min-w-0">
-                          <span className="text-sm font-medium">{model.display_name}</span>
-                          <ModelLicenceBadge
-                            licence={model.licence}
-                            commercialUse={model.commercial_use}
-                          />
-                        </div>
-                        {model.unavailable_reason && (
-                          <div className="text-xs text-muted-foreground">
-                            {model.unavailable_reason}
-                          </div>
-                        )}
-                        {isDownloading &&
-                          (() => {
-                            const dl = downloadProgressMap.get(model.model_name);
-                            const pct = dl?.progress ?? 0;
-                            const hasProgress = dl && dl.total && dl.total > 0;
-                            return (
-                              <div className="mt-1 space-y-0.5">
-                                <Progress value={hasProgress ? pct : undefined} className="h-1" />
-                                <div className="text-[10px] text-muted-foreground truncate">
-                                  {hasProgress
-                                    ? `${formatBytes(dl.current ?? 0)} / ${formatBytes(dl.total!)} (${pct.toFixed(0)}%)`
-                                    : dl?.filename || t('models.progress.connecting')}
-                                </div>
-                              </div>
-                            );
-                          })()}
-                      </div>
-
-                      {/* Right side info */}
-                      <div className="shrink-0 flex items-center gap-2">
-                        {hasError && (
-                          <Badge variant="destructive" className="text-[10px] h-5">
-                            {t('common.error')}
-                          </Badge>
-                        )}
-                        {model.loaded && (
-                          <Badge className="text-[10px] h-5 bg-accent/15 text-accent border-accent/30 hover:bg-accent/15">
-                            {t('models.status.loaded')}
-                          </Badge>
-                        )}
-                        {model.downloaded && !isDownloading && !hasError && (
-                          <span className="text-xs text-muted-foreground">
-                            {formatSize(model.size_mb)}
-                          </span>
-                        )}
-
-                        <ChevronRight className="h-4 w-4 text-muted-foreground/40 group-hover:text-muted-foreground transition-colors" />
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          ))}
+          <p className="border border-input px-4 py-3">
+            {spoken ? t('models.ready', { model: spoken.display_name }) : t('models.needed')}
+          </p>
+          <AddModel />
+          {addedModels.length > 0 &&
+            renderSection({ label: t('models.sections.added'), models: addedModels })}
+          {renderSection(sections[0])}
+          <details>
+            <summary className="cursor-pointer rounded-md py-2 font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+              {t('models.optional')}
+            </summary>
+            <div className="space-y-6 pt-3">{sections.slice(1).map(renderSection)}</div>
+          </details>
 
           {/* Error console */}
           {errorCount > 0 && (
@@ -651,25 +724,25 @@ export function ModelManagement() {
                 </Button>
               </div>
               {consoleOpen && (
-                <div className="bg-[#1e1e1e] text-[#d4d4d4] p-3 max-h-48 overflow-auto font-mono text-xs leading-relaxed">
+                <div className="bg-card text-foreground p-3 max-h-48 overflow-auto font-mono text-xs leading-relaxed">
                   {Array.from(erroredDownloads.entries()).map(([modelName, dl]) => (
                     <div key={modelName} className="mb-2 last:mb-0">
-                      <span className="text-[#f44747]">[error]</span>{' '}
-                      <span className="text-[#569cd6]">{modelName}</span>
+                      <span className="text-destructive">[error]</span>{' '}
+                      <span className="text-accent">{modelName}</span>
                       {dl.error ? (
                         <>
                           {': '}
-                          <span className="text-[#ce9178] whitespace-pre-wrap break-all">
+                          <span className="whitespace-pre-wrap break-all">
                             {dl.error}
                           </span>
                         </>
                       ) : (
                         <>
                           {': '}
-                          <span className="text-[#808080]">{t('models.problems.noDetails')}</span>
+                          <span className="text-muted-foreground">{t('models.problems.noDetails')}</span>
                         </>
                       )}
-                      <div className="text-[#6a9955] mt-0.5">
+                      <div className="text-muted-foreground mt-0.5">
                         {t('models.problems.startedAt', {
                           time: new Date(dl.started_at).toLocaleString(),
                         })}
@@ -822,10 +895,13 @@ export function ModelManagement() {
                   </div>
                 )}
 
+                {freshSelectedModel.added && <AddedModelFacts model={freshSelectedModel.added} />}
+
                 {/* Error detail */}
                 {selectedError?.error && (
                   <div className="rounded-md bg-destructive/10 border border-destructive/20 p-3 text-xs text-destructive">
                     {selectedError.error}
+                    <DebugButton className="mt-2 text-foreground" error={selectedError.error} />
                   </div>
                 )}
 
@@ -908,29 +984,10 @@ export function ModelManagement() {
                             : t('models.actions.unload')}
                         </Button>
                       )}
-                      <Button
-                        size="sm"
-                        onClick={() => {
-                          setModelToDelete({
-                            name: freshSelectedModel.model_name,
-                            displayName: freshSelectedModel.display_name,
-                            sizeMb: freshSelectedModel.size_mb,
-                          });
-                          setDeleteDialogOpen(true);
-                        }}
-                        variant="outline"
-                        disabled={freshSelectedModel.loaded}
-                        title={
-                          freshSelectedModel.loaded
-                            ? t('models.actions.unloadFirst')
-                            : t('models.actions.deleteModel')
-                        }
-                        className="flex-1"
-                      >
-                        <Trash2 className="h-4 w-4 mr-2" />
-                        {t('models.actions.deleteModel')}
-                      </Button>
+                      {deleteButton}
                     </div>
+                  ) : freshSelectedModel.added?.source === 'folder' ? (
+                    <p className="flex-1 text-sm">{t('models.add.folder.changed')}</p>
                   ) : (
                     <Button
                       size="sm"
@@ -942,6 +999,11 @@ export function ModelManagement() {
                       {t('models.actions.download')}
                     </Button>
                   )}
+                  {(freshSelectedModel.added?.source === 'hub' ||
+                    freshSelectedModel.added?.source === 'folder') &&
+                    !freshSelectedModel.downloaded &&
+                    !selectedState?.isDownloading &&
+                    deleteButton}
                 </div>
               </div>
             </>
@@ -956,11 +1018,15 @@ export function ModelManagement() {
             <AlertDialogTitle>{t('models.deleteDialog.title')}</AlertDialogTitle>
             <AlertDialogDescription>
               <Trans
-                i18nKey="models.deleteDialog.body"
+                i18nKey={
+                  modelToDelete?.source && modelToDelete.source !== 'app'
+                    ? `models.add.remove.${modelToDelete.source}`
+                    : 'models.deleteDialog.body'
+                }
                 values={{ name: modelToDelete?.displayName }}
                 components={{ strong: <strong /> }}
               />
-              {modelToDelete?.sizeMb && (
+              {!!modelToDelete?.sizeMb && modelToDelete.source !== 'folder' && (
                 <>
                   {' '}
                   {t('models.deleteDialog.sizeNote', { size: formatSize(modelToDelete.sizeMb) })}

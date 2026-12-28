@@ -1,0 +1,78 @@
+name: Trial installer
+
+# Every merge, and by hand (also in a fork, on any branch). It publishes nothing: the installer is a file of the run.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: trial-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  installer:
+    name: Windows, processor only
+    runs-on: windows-2025
+    timeout-minutes: 90
+    env:
+      PYTHONUTF8: "1"
+      TARGET: x86_64-pc-windows-msvc
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Tools and libraries
+        run: | # the Python of the machine is 3.12, the one the app needs
+          python -c "import sys; assert sys.version_info[:2] == (3, 12), sys.version"
+          Get-PSDrive C, D -ErrorAction Ignore | Format-Table Name, Used, Free
+          npm install --global bun@1.3.8
+          bun install --frozen-lockfile --ignore-scripts
+          python -m pip install -r scripts/cpu-torch.txt --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install -r backend/requirements.txt pyinstaller
+          python -m pip install --no-deps -r backend/requirements-nodeps.txt
+
+      - name: Server
+        working-directory: backend
+        run: |
+          Set-Content build_commit.py "COMMIT = `"$env:GITHUB_SHA`"" -Encoding utf8
+          New-Item -ItemType Directory -Force assets, ../tauri/src-tauri/binaries, ../tauri/src-tauri/gen | Out-Null
+          python -c "import shutil, huggingface_hub as h; shutil.copy2(h.hf_hub_download('ResembleAI/chatterbox', 've.safetensors'), 'assets/ve.safetensors')"
+          python build_binary.py
+          python build_binary.py --shim
+          foreach ($name in "voix-studio-server", "voicebox-mcp") {
+            Copy-Item "dist/$name.exe" "../tauri/src-tauri/binaries/$name-$env:TARGET.exe"
+          }
+
+      - name: The server speaks, on an empty models folder
+        run: python scripts/try_server.py "tauri/src-tauri/binaries/voix-studio-server-$env:TARGET.exe" "$env:RUNNER_TEMP/models" --fresh kokoro
+
+      - name: Installer
+        working-directory: tauri
+        run: |
+          New-Item -ItemType File -Force src-tauri/gen/Assets.car, src-tauri/gen/voicebox.icns | Out-Null
+          Set-Content "$env:RUNNER_TEMP/tauri.json" '{"bundle":{"createUpdaterArtifacts":false}}'
+          bun run tauri build --bundles nsis --config "$env:RUNNER_TEMP/tauri.json"
+
+      - name: What goes with it
+        shell: bash
+        run: |
+          mkdir trial
+          cp tauri/src-tauri/target/release/bundle/nsis/*.exe trial/
+          cp LICENSE legal/GPL-3.0.txt legal/SOURCE_OFFER.md THIRD_PARTY_NOTICES.md trial/
+          git archive --format=tar.gz --prefix=voix-studio/ -o "trial/voix-studio-sources-${GITHUB_SHA::7}.tar.gz" HEAD
+          python3() { python "$@"; }; export -f python3
+          bash scripts/fetch-gpl-sources.sh trial trial
+          ls -l trial; df -h .
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: voix-studio-trial-${{ github.sha }}
+          path: trial/
+          retention-days: 14
+          compression-level: 0
+          if-no-files-found: error

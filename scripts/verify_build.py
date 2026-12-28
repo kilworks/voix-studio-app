@@ -1,6 +1,6 @@
 """Last step of the build: what comes out is from this commit and agrees with itself, or the build fails.
 
-    python scripts/verify_build.py <commit> <output folder> <server exe shipped in the installer> <GPU engine exe> <models>
+    python scripts/verify_build.py <commit> <output folder> <server exe shipped in the installer> <GPU engine exe, or none> <models>
 """
 import hashlib
 import json
@@ -15,7 +15,8 @@ def built(exe):
 
 
 commit, out, server_exe, engine_exe = sys.argv[1], Path(sys.argv[2]), sys.argv[3], sys.argv[4]
-server, engine = built(server_exe), built(engine_exe)
+server = built(server_exe)
+engine = built(engine_exe) if engine_exe != "none" else {"commit": commit, "pack": ""}
 problems = [f"{name} is from commit {info['commit'] or '?'}, not {commit}"
             for name, info in (("the server", server), ("the GPU engine", engine)) if info["commit"] != commit]
 if engine["pack"]:
@@ -29,10 +30,13 @@ for name, size, expected in server["parts"]:
             whole.update(block)
     if (out / name).stat().st_size != size or piece.hexdigest() != expected:
         problems.append(f"{name} is not the piece the installer expects")
-if not server["parts"] or whole.hexdigest() != server["pack"]:
+if engine_exe == "none":
+    if server["parts"] or server["pack"] or list(out.glob("voix-studio-gpu*")):
+        problems.append("a processor-only build must neither ask for a graphics pack nor deliver one")
+elif not server["parts"] or whole.hexdigest() != server["pack"]:
     problems.append("the pieces together are not the pack the installer expects")
 if problems:
     raise SystemExit("BUILD REFUSED: " + "; ".join(problems))
-# the processor server alone must really load the models, not only start (see try_server.py)
+# the processor server alone must really load a model, not only start (see try_server.py)
 subprocess.run([sys.executable, Path(__file__).with_name("try_server.py"), server_exe, sys.argv[5]], check=True)
 print("build verified: commit", commit, "| pieces", len(server["parts"]), "| pack", server["pack"])

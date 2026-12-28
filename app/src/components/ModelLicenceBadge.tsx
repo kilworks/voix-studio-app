@@ -22,9 +22,9 @@ export function ModelLicenceBadge({ licence, commercialUse, className }: ModelLi
           : t('models.licence.tooltip', { licence })
       }
       className={cn(
-        'h-4 shrink-0 whitespace-nowrap rounded-full px-1.5 py-0 text-[10px] font-medium',
+        'h-4 shrink-0 whitespace-nowrap rounded-md px-1.5 py-0 text-[10px] font-medium',
         nonCommercial
-          ? 'border-amber-500/40 bg-amber-500/10 text-amber-600 dark:text-amber-400'
+          ? 'border-input bg-card text-foreground '
           : 'text-muted-foreground',
         className,
       )}

@@ -22,9 +22,12 @@ import numpy as np
 import torch
 
 from . import TTSBackend, LANGUAGE_CODE_TO_NAME
+from ..utils.model_lock import alone, load_alone
 from .base import (
+    run_stoppable,
     is_model_cached,
     get_torch_device,
+    manual_seed,
     combine_voice_prompts as _combine_voice_prompts,
     model_load_progress,
 )
@@ -46,7 +49,6 @@ QWEN_CUSTOM_VOICES = [
     ("Sohee", "Sohee", "female", "ko", "Warm Korean female voice with rich emotion"),
 ]
 
-QWEN_CV_DEFAULT_SPEAKER = "Ryan"
 
 # HuggingFace repo IDs per model size
 QWEN_CV_HF_REPOS = {
@@ -86,10 +88,12 @@ class QwenCustomVoiceBackend:
         if self.model is not None and self._current_model_size == model_size:
             return
 
-        if self.model is not None and self._current_model_size != model_size:
-            self.unload_model()
-
-        await asyncio.to_thread(self._load_model_sync, model_size)
+        await load_alone(
+            self,
+            lambda: self.model is not None and self._current_model_size == model_size,
+            self._load_model_sync,
+            model_size,
+        )
 
     # Alias for compatibility with the TTSBackend protocol
     load_model = load_model_async
@@ -123,6 +127,7 @@ class QwenCustomVoiceBackend:
         self.model_size = model_size
         logger.info("Qwen CustomVoice %s loaded successfully", model_size)
 
+    @alone
     def unload_model(self) -> None:
         if self.model is not None:
             del self.model
@@ -144,15 +149,11 @@ class QwenCustomVoiceBackend:
         Create voice prompt for CustomVoice.
 
         CustomVoice doesn't use reference audio — it uses preset speakers.
-        When called for a cloned profile (fallback), uses the default speaker.
+        A cloned profile is refused: it would speak with another voice.
         For preset profiles, the voice_prompt dict is built by the profile
         service and bypasses this method entirely.
         """
-        return {
-            "voice_type": "preset",
-            "preset_engine": "qwen_custom_voice",
-            "preset_voice_id": QWEN_CV_DEFAULT_SPEAKER,
-        }, False
+        raise ValueError("This engine has its own voices, it cannot speak with a recorded one.")
 
     async def combine_voice_prompts(
         self,
@@ -183,15 +184,14 @@ class QwenCustomVoiceBackend:
         Returns:
             Tuple of (audio_array, sample_rate)
         """
+        speaker = voice_prompt.get("preset_voice_id")
+        if not speaker:
+            raise ValueError("No voice was chosen.")
         await self.load_model_async(None)
-
-        speaker = voice_prompt.get("preset_voice_id") or QWEN_CV_DEFAULT_SPEAKER
 
         def _generate_sync():
             if seed is not None:
-                torch.manual_seed(seed)
-                if torch.cuda.is_available():
-                    torch.cuda.manual_seed(seed)
+                manual_seed(seed, self.device)
 
             lang_name = LANGUAGE_CODE_TO_NAME.get(language, "auto")
 
@@ -213,5 +213,5 @@ class QwenCustomVoiceBackend:
                 wavs, sample_rate = self.model.generate_custom_voice(**kwargs)
             return wavs[0], sample_rate
 
-        audio, sample_rate = await asyncio.to_thread(_generate_sync)
+        audio, sample_rate = await run_stoppable(_generate_sync, self.model.model.talker)
         return audio, sample_rate

@@ -66,6 +66,40 @@ class PackTest(unittest.TestCase):
         self.put({**PIECES, "voix-studio-gpu.tar.gz.part1": PIECES["voix-studio-gpu.tar.gz.part1"][:10]})  # cut download
         self.assertEqual(gpu_setup.pack_problem(gpu_setup.find_pack()), ("damaged", "voix-studio-gpu.tar.gz.part1"))
 
+    def test_a_delivered_app_without_its_pin_says_so(self):
+        import asyncio
+
+        from backend import pack_pin
+        from backend.routes import cuda as routes
+        from backend.services import cuda
+
+        engine = self.root / "engine"
+        engine.mkdir()
+        (engine / "pack.sha256").write_text("anything")
+        self.put(PIECES)
+
+        def screen():
+            with mock.patch.object(cuda, "get_cuda_binary_path", lambda: engine), mock.patch.object(cuda, "get_cuda_dir", lambda: engine):
+                return asyncio.run(routes.get_gpu_setup())
+
+        with mock.patch.object(gpu_setup, "expected", lambda: ("", 0, [])):
+            with mock.patch("sys.frozen", True, create=True), mock.patch.dict("os.environ", VOICEBOX_BACKEND_VARIANT="cpu"):
+                shown = screen()
+                with self.assertRaises(gpu_setup.PackError) as refused:
+                    self.assemble(PIECES)
+                with mock.patch.object(pack_pin, "read", lambda: ("", 0, [])):  # a build for the processor only
+                    with mock.patch.object(gpu_setup, "nvidia", lambda: ("RTX 3060", 12288, 8.6, "576.02")):
+                        with mock.patch("backend.routes.cuda.sys.platform", "win32"):
+                            self.assertIsNone(screen()["pack_problem"])  # Windows can still fetch PyTorch
+                        with mock.patch("backend.routes.cuda.sys.platform", "linux"):
+                            self.assertEqual(screen()["pack_problem"]["code"], "no_engine")
+            with mock.patch("sys.frozen", True, create=True), mock.patch.dict("os.environ", VOICEBOX_BACKEND_VARIANT="cuda"):
+                self.assertIsNone(gpu_setup.no_engine())  # the graphics engine never has the file
+            self.assertIsNone(gpu_setup.no_engine())  # nor does a source checkout
+        self.assertEqual((shown["installed"], shown["outdated"]), (False, False))
+        self.assertEqual(shown["pack_problem"], {"code": "no_pin", "part": "gpu_pack.json"})
+        self.assertEqual(refused.exception.code, "no_pin")
+
     def test_a_disk_too_full_is_said_before_writing(self):
         usage = collections.namedtuple("usage", "total used free")
         with mock.patch("shutil.disk_usage", lambda path: usage(10**12, 10**12, 100)):

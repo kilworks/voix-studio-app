@@ -95,6 +95,7 @@ async def get_generation(
         raise HTTPException(status_code=404, detail="Generation not found")
 
     gen, profile_name = result
+    versions, active_version_id = history._get_versions_for_generation(gen.id, db)
     return models.HistoryResponse(
         id=gen.id,
         profile_id=gen.profile_id,
@@ -112,6 +113,9 @@ async def get_generation(
         is_favorited=bool(gen.is_favorited),
         created_at=gen.created_at,
         generation_seconds=gen.generation_seconds,
+        effects_chain=gen.effects_chain,
+        versions=versions,
+        active_version_id=active_version_id,
         queue_position=get_queue_position(gen.id),
     )
 

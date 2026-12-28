@@ -11,8 +11,10 @@ from sqlalchemy.orm import Session
 
 from .. import models
 from ..utils.platform_detect import get_backend_type
+from ..services import added_models
 from ..services.task_queue import create_background_task
 from ..utils.progress import get_progress_manager
+from ..utils.problems import FOLDER_CHANGED, explain
 from ..utils.tasks import get_task_manager
 
 router = APIRouter()
@@ -133,7 +135,7 @@ async def unload_model(request: models.ModelLoadRequest | None = None):
     if requested_name is not None:
         config = _resolve_model_config(requested_name)
         try:
-            was_loaded = unload_model_by_config(config)
+            was_loaded = await asyncio.to_thread(unload_model_by_config, config)
         except Exception as e:
             raise HTTPException(status_code=500, detail=str(e)) from e
         if not was_loaded:
@@ -141,7 +143,7 @@ async def unload_model(request: models.ModelLoadRequest | None = None):
         return {"message": f"Model {config.model_name} unloaded successfully"}
 
     try:
-        tts.unload_tts_model()
+        await asyncio.to_thread(tts.unload_tts_model)
         return {"message": "Model unloaded successfully"}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e)) from e
@@ -157,7 +159,7 @@ async def unload_model_by_name(model_name: str):
         raise HTTPException(status_code=400, detail=f"Unknown model: {model_name}")
 
     try:
-        was_loaded = unload_model_by_config(config)
+        was_loaded = await asyncio.to_thread(unload_model_by_config, config)
         if not was_loaded:
             return {"message": f"Model {model_name} is not loaded"}
         return {"message": f"Model {model_name} unloaded successfully"}
@@ -212,12 +214,16 @@ async def migrate_models(request: models.ModelMigrateRequest):
 
     progress_manager = get_progress_manager()
     model_dirs = [d for d in source.iterdir() if d.name.startswith("models--") and d.is_dir()]
+    ours = [source / name for name in (added_models.DOWNLOADS, "voice-from-clips") if (source / name).is_dir()]
+    model_dirs += [d for folder in ours for d in folder.iterdir() if d.is_dir()]
     if not model_dirs:
         progress_manager.update_progress("migration", 1, 1, status="complete")
         progress_manager.mark_complete("migration")
         return {"moved": 0, "errors": [], "source": str(source), "destination": str(destination)}
 
     destination.mkdir(parents=True, exist_ok=True)
+    for folder in ours:
+        (destination / folder.name).mkdir(exist_ok=True)
 
     same_fs = False
     try:
@@ -232,7 +238,7 @@ async def migrate_models(request: models.ModelMigrateRequest):
             if same_fs:
                 total = len(model_dirs)
                 for i, item in enumerate(model_dirs):
-                    dest_item = destination / item.name
+                    dest_item = destination / item.relative_to(source)
                     try:
                         if dest_item.exists():
                             shutil.rmtree(dest_item)
@@ -255,7 +261,7 @@ async def migrate_models(request: models.ModelMigrateRequest):
 
                 copied = 0
                 for item in model_dirs:
-                    dest_item = destination / item.name
+                    dest_item = destination / item.relative_to(source)
                     try:
                         if dest_item.exists():
                             shutil.rmtree(dest_item)
@@ -271,7 +277,7 @@ async def migrate_models(request: models.ModelMigrateRequest):
             progress_manager.mark_complete("migration")
         except Exception as e:
             progress_manager.update_progress("migration", 0, 0, status="error")
-            progress_manager.mark_error("migration", str(e))
+            progress_manager.mark_error("migration", explain(e))
 
     create_background_task(migrate_background())
 
@@ -331,13 +337,21 @@ async def get_model_status():
             "model_name": cfg.model_name,
             "display_name": cfg.display_name,
             "hf_repo_id": cfg.hf_repo_id,
+            "size_mb": cfg.size_mb,
             "aux_hf_repo_ids": cfg.aux_hf_repo_ids,
             "licence": cfg.licence or None,
-            "commercial_use": licence_allows_commercial_use(cfg.licence),
+            "commercial_use": (
+                added_models.commercial_use(cfg.licence) if cfg.added else licence_allows_commercial_use(cfg.licence)
+            ),
             "model_size": cfg.model_size,
             "engine": cfg.engine,
             "unavailable_reason": engine_unavailable_reason(cfg.engine),
             "check_loaded": lambda c=cfg: check_model_loaded(c),
+            "added": cfg.added and {
+                **cfg.added,
+                "commercial_use": added_models.commercial_use(cfg.licence),
+                "instruct": cfg.supports_instruct,
+            },
         }
         for cfg in registry_configs
     ]
@@ -356,19 +370,19 @@ async def get_model_status():
 
     for config in model_configs:
         try:
-            size_mb = None
+            size_mb = config["size_mb"] or None  # what there is to download, then what it takes here
             loaded = False
 
             # A model whose backend also pulls auxiliary repos at load time
             # (e.g. Chatterbox MLX's S3 tokenizer) is only downloaded once
             # those are present too, matching the backend's own cache check.
             repo_id = config["hf_repo_id"]
-            downloaded = all(
+            downloaded = added_models.ready(config["added"]) if config["added"] else all(
                 is_model_cached(repo, weight_extensions=ANY_WEIGHT_EXTENSIONS)
                 for repo in (repo_id, *config["aux_hf_repo_ids"])
             )
 
-            if downloaded:
+            if downloaded and not config["added"]:
                 try:
                     cached_repo = (
                         next((r for r in cache_info.repos if r.repo_id == repo_id), None) if cache_info else None
@@ -381,7 +395,7 @@ async def get_model_status():
                             for f in repo_cache_dir(repo_id).rglob("*")
                             if f.is_file() and not f.name.endswith(".incomplete")
                         )
-                    size_mb = total_size / (1024 * 1024)
+                    size_mb = total_size / 1e6
                 except Exception:
                     pass
 
@@ -390,7 +404,7 @@ async def get_model_status():
             except Exception:
                 loaded = False
 
-            is_downloading = config["hf_repo_id"] in active_download_repos
+            is_downloading = bool(config["hf_repo_id"]) and config["hf_repo_id"] in active_download_repos
 
             if is_downloading:
                 downloaded = False
@@ -410,6 +424,7 @@ async def get_model_status():
                     engine=config["engine"],
                     available=config["unavailable_reason"] is None,
                     unavailable_reason=config["unavailable_reason"],
+                    added=config["added"],
                 )
             )
         except Exception:
@@ -418,7 +433,7 @@ async def get_model_status():
             except Exception:
                 loaded = False
 
-            is_downloading = config["hf_repo_id"] in active_download_repos
+            is_downloading = bool(config["hf_repo_id"]) and config["hf_repo_id"] in active_download_repos
 
             statuses.append(
                 models.ModelStatus(
@@ -434,6 +449,7 @@ async def get_model_status():
                     engine=config["engine"],
                     available=config["unavailable_reason"] is None,
                     unavailable_reason=config["unavailable_reason"],
+                    added=config["added"],
                 )
             )
 
@@ -470,6 +486,16 @@ async def trigger_model_download(request: models.ModelDownloadRequest):
     _ensure_engine_available(config.engine)
     _ensure_room(config)
 
+    if config.added:
+        if not added_models.own_folder(config.added):  # nothing the app could download
+            raise HTTPException(status_code=400, detail=FOLDER_CHANGED)
+        if added_models.stopping(config.model_name):
+            raise HTTPException(status_code=409, detail="The last download is still stopping. Try again in a moment.")
+        task_manager.start_download(config.model_name)
+        progress_manager.update_progress(config.model_name, 0, 0, "Connecting to HuggingFace...", "downloading")
+        create_background_task(asyncio.to_thread(added_models.download, config.model_name))
+        return {"message": f"Model {config.model_name} download started"}
+
     load_func = get_model_load_func(config)
 
     async def download_in_background():
@@ -477,7 +503,7 @@ async def trigger_model_download(request: models.ModelDownloadRequest):
             await track_model_download(config, load_func, force=True)
             task_manager.complete_download(request.model_name)
         except Exception as e:
-            task_manager.error_download(request.model_name, str(e))
+            task_manager.error_download(request.model_name, explain(e))
 
     task_manager.start_download(request.model_name)
 
@@ -500,13 +526,10 @@ async def cancel_model_download(request: models.ModelDownloadRequest):
     task_manager = get_task_manager()
     progress_manager = get_progress_manager()
 
+    added_models.cancel(request.model_name)
     removed = task_manager.cancel_download(request.model_name)
 
-    progress_removed = False
-    with progress_manager._lock:
-        if request.model_name in progress_manager._progress:
-            del progress_manager._progress[request.model_name]
-            progress_removed = True
+    progress_removed = progress_manager.clear(request.model_name)
 
     if removed or progress_removed:
         return {"message": f"Download task for {request.model_name} cancelled"}
@@ -517,16 +540,24 @@ async def cancel_model_download(request: models.ModelDownloadRequest):
 async def delete_model(model_name: str):
     """Delete a downloaded model from the HuggingFace cache."""
     from huggingface_hub import constants as hf_constants
-    from ..backends import get_model_config, unload_model_by_config
+    from ..backends import forget_tts_backend, get_model_config, unload_model_by_config
 
     config = get_model_config(model_name)
     if not config:
         raise HTTPException(status_code=400, detail=f"Unknown model: {model_name}")
 
+    if config.added:
+        try:
+            await asyncio.to_thread(forget_tts_backend, config.engine)
+            await asyncio.to_thread(added_models.remove, config.engine)
+        except ValueError as error:
+            raise HTTPException(status_code=409, detail=str(error)) from error
+        return {"message": f"Model {model_name} removed"}
+
     hf_repo_id = config.hf_repo_id
 
     try:
-        unload_model_by_config(config)
+        await asyncio.to_thread(unload_model_by_config, config)
 
         cache_dir = hf_constants.HF_HUB_CACHE
         repo_cache_dir = Path(cache_dir) / ("models--" + hf_repo_id.replace("/", "--"))

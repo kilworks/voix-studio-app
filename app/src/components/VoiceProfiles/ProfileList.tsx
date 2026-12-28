@@ -2,10 +2,12 @@ import { groupVoices } from '@/lib/tones';
 import { Info, Mic, Sparkles } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { isProfileCompatibleWithEngine } from '@/components/Generation/EngineModelSelector';
+import { DebugButton } from '@/components/DebugWithAi/DebugWithAi';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { useProfiles } from '@/lib/hooks/useProfiles';
+import { useSpeechModel } from '@/lib/hooks/useSpeechModel';
+import { isProfileCompatibleWithEngine } from '@/lib/voiceModel';
 import { useUIStore } from '@/stores/uiStore';
 import { ProfileCard } from './ProfileCard';
 import { ProfileForm } from './ProfileForm';
@@ -14,7 +16,7 @@ export function ProfileList() {
   const { t } = useTranslation();
   const { data: profiles, isLoading, error } = useProfiles();
   const setDialogOpen = useUIStore((state) => state.setProfileDialogOpen);
-  const selectedEngine = useUIStore((state) => state.selectedEngine);
+  const selectedEngine = useSpeechModel().engine;
   const selectedProfileId = useUIStore((state) => state.selectedProfileId);
   const cardRefs = useRef<Map<string, HTMLDivElement>>(new Map());
 
@@ -48,6 +50,7 @@ export function ProfileList() {
       <div className="flex items-center justify-center p-8">
         <div className="text-destructive">
           {t('profiles.list.errorLoading', { message: error.message })}
+          <DebugButton className="ml-3 text-foreground" error={error.message} />
         </div>
       </div>
     );

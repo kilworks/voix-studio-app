@@ -44,7 +44,6 @@ import {
   useCreateStory,
   useDeleteStory,
   useStories,
-  useStory,
   useUpdateStory,
 } from '@/lib/hooks/useStories';
 import { cn } from '@/lib/utils/cn';
@@ -56,8 +55,6 @@ export function StoryList() {
   const { data: stories, isLoading } = useStories();
   const selectedStoryId = useStoryStore((state) => state.selectedStoryId);
   const setSelectedStoryId = useStoryStore((state) => state.setSelectedStoryId);
-  const trackEditorHeight = useStoryStore((state) => state.trackEditorHeight);
-  const { data: selectedStory } = useStory(selectedStoryId);
   const createStory = useCreateStory();
   const updateStory = useUpdateStory();
   const deleteStory = useDeleteStory();
@@ -190,7 +187,6 @@ export function StoryList() {
   };
 
   const storyList = stories || [];
-  const hasTrackEditor = selectedStoryId && selectedStory && selectedStory.items.length > 0;
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -217,7 +213,7 @@ export function StoryList() {
           <ListPaneTitle>{t('stories.title')}</ListPaneTitle>
           <ListPaneActions>
             <Button onClick={() => setCreateDialogOpen(true)} size="sm">
-              <Plus className="mr-2 h-4 w-4" />
+              <Plus className="mr-2 h-4 w-4 max-[999px]:hidden" />
               {t('stories.newStory')}
             </Button>
           </ListPaneActions>
@@ -229,11 +225,9 @@ export function StoryList() {
         />
       </ListPaneHeader>
 
-      <ListPaneScroll
-        style={{ paddingBottom: hasTrackEditor ? `${trackEditorHeight + 140}px` : '170px' }}
-      >
+      <ListPaneScroll className="pb-3">
         {storyList.length === 0 ? (
-          <div className="mx-4 text-center py-12 px-5 border-2 border-dashed border-muted rounded-2xl text-muted-foreground">
+          <div className="mx-4 text-center py-12 px-5 border-2 border-dashed border-muted rounded-md text-muted-foreground">
             <BookOpen className="h-12 w-12 mx-auto mb-4 opacity-50" />
             <p className="text-sm">{t('stories.empty.title')}</p>
             <p className="text-xs mt-2">{t('stories.empty.hint')}</p>
@@ -274,7 +268,7 @@ export function StoryList() {
                       <span className="text-foreground font-medium">{story.name}</span>
                       {story.description ? (
                         <>
-                          <span className="mx-1.5 text-muted-foreground/50">·</span>
+                          <span className="mx-1.5 text-muted-foreground">·</span>
                           <span className="text-muted-foreground">{story.description}</span>
                         </>
                       ) : null}

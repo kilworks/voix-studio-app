@@ -63,7 +63,6 @@ import type {
   VoiceProfileResponse,
 } from '@/lib/api/types';
 import type { LanguageCode } from '@/lib/constants/languages';
-import { BOTTOM_SAFE_AREA_PADDING } from '@/lib/constants/ui';
 import { useCaptureRecordingSession } from '@/lib/hooks/useCaptureRecordingSession';
 import { useDictationReadiness } from '@/lib/hooks/useDictationReadiness';
 import { isCapabilityUsable, useReadiness } from '@/lib/hooks/useReadiness';
@@ -150,10 +149,8 @@ export function CapturesTab() {
   const [launchedPlayAsId, setLaunchedPlayAsId] = useState<string | null>(null);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
 
-  const audioUrl = usePlayerStore((s) => s.audioUrl);
   const playerAudioId = usePlayerStore((s) => s.audioId);
   const playerIsPlaying = usePlayerStore((s) => s.isPlaying);
-  const isPlayerVisible = !!audioUrl;
 
   const setIsPlaying = usePlayerStore((s) => s.setIsPlaying);
 
@@ -245,13 +242,11 @@ export function CapturesTab() {
 
   const selected = captures.find((c) => c.id === selectedId) ?? null;
   // Source of truth is capture_settings.default_playback_voice_id, shared
-  // with Settings → Captures and the MCP global default. Stale ids (e.g.
-  // referenced profile was deleted) fall through to the first profile.
+  // with Settings → Captures and the MCP global default. Without one, or when
+  // it was deleted, the person chooses: never another voice in silence.
   const storedVoiceId = captureSettings?.default_playback_voice_id ?? null;
   const playAsVoice =
-    (storedVoiceId && profiles?.find((p) => p.id === storedVoiceId)) ||
-    profiles?.[0] ||
-    null;
+    (storedVoiceId && profiles?.find((p) => p.id === storedVoiceId)) || null;
   const playAsVoiceId = playAsVoice?.id ?? null;
 
   const deleteMutation = useMutation({
@@ -270,18 +265,11 @@ export function CapturesTab() {
       const text = capture.transcript_refined || capture.transcript_raw;
       if (!text.trim()) throw new Error(t('captures.noTranscriptError'));
       const language = (capture.language || voice.language) as LanguageCode;
-      // Preset profiles (Kokoro etc.) reject the qwen default — honor the
-      // profile's stored engine preference. Cloned profiles without an
-      // override fall through to whatever the backend picks.
-      const engine = voice.default_engine as
-        | 'qwen' | 'qwen_custom_voice' | 'qwen_voice_design' | 'luxtts' | 'chatterbox'
-        | 'chatterbox_turbo' | 'tada' | 'kokoro' | 'omnivoice'
-        | undefined;
+      // No engine asked: the server uses the one of the voice
       return apiClient.generateSpeech({
         profile_id: voice.id,
         text,
         language,
-        engine,
       });
     },
     onSuccess: (result) => {
@@ -438,7 +426,7 @@ export function CapturesTab() {
   };
 
   return (
-    <div className="h-full flex gap-0 overflow-hidden -mx-8">
+    <div className="h-full flex gap-0 overflow-hidden -mx-3 min-[1000px]:-mx-5">
       <input
         ref={uploadInputRef}
         type="file"
@@ -455,14 +443,14 @@ export function CapturesTab() {
       />
 
       {/* Left: capture list */}
-      <div className="w-[340px] shrink-0">
+      <div className="w-[36%] min-w-[220px] max-w-[340px] shrink-0">
         <ListPane>
           <ListPaneHeader>
             <ListPaneTitleRow>
               <ListPaneTitle>{t('captures.title')}</ListPaneTitle>
               <Badge
                 variant="secondary"
-                className="h-5 px-1.5 -ml-2 text-[10px] font-medium text-accent bg-accent/10 border border-accent/20"
+                className="h-5 px-1.5 ml-1 min-[1000px]:-ml-2 text-[10px] font-medium text-accent bg-accent/10 border border-accent/20"
               >
                 {t('captures.beta')}
               </Badge>
@@ -474,7 +462,7 @@ export function CapturesTab() {
             />
           </ListPaneHeader>
 
-          <ListPaneScroll className={cn(isPlayerVisible && BOTTOM_SAFE_AREA_PADDING)}>
+          <ListPaneScroll>
             <div className="px-4 pb-6 space-y-1">
               {capturesLoading ? (
                 <div className="px-4 py-12 flex items-center justify-center text-muted-foreground">
@@ -509,7 +497,7 @@ export function CapturesTab() {
                         {formatDate(capture.created_at)}
                       </span>
                       <div className="flex-1" />
-                      <span className="text-[10px] text-muted-foreground/70 tabular-nums">
+                      <span className="text-[10px] text-muted-foreground tabular-nums">
                         {formatDuration(capture.duration_ms)}
                       </span>
                     </div>
@@ -542,11 +530,11 @@ export function CapturesTab() {
         <div className="absolute top-0 left-0 right-0 h-20 bg-gradient-to-b from-background to-transparent z-10 pointer-events-none" />
 
         {/* Top action bar */}
-        <div className="absolute top-0 left-0 right-0 z-20 px-8">
+        <div className="absolute top-0 left-0 right-0 z-20 px-3 min-[1000px]:px-8">
           <div className="flex items-center gap-3 py-4">
-            <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-              <span className="w-1.5 h-1.5 rounded-full bg-accent" />
-              <span>
+            <div className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+              <span className="w-1.5 h-1.5 shrink-0 rounded-full bg-accent" />
+              <span className="line-clamp-2">
                 {t('captures.header.modelSummary', {
                   stt: sttModel.charAt(0).toUpperCase() + sttModel.slice(1),
                   llm: llmModel,
@@ -620,7 +608,6 @@ export function CapturesTab() {
           <div
             className={cn(
               'flex-1 overflow-y-auto pt-20 px-8 pb-8',
-              isPlayerVisible && BOTTOM_SAFE_AREA_PADDING,
             )}
           >
             {/* Meta row */}
@@ -628,16 +615,16 @@ export function CapturesTab() {
               <span>{formatAbsoluteDate(selected.created_at)}</span>
               {selected.language && (
                 <>
-                  <span className="text-muted-foreground/40">·</span>
+                  <span className="text-muted-foreground">·</span>
                   <span>{selected.language.toUpperCase()}</span>
                 </>
               )}
-              <span className="text-muted-foreground/40">·</span>
+              <span className="text-muted-foreground">·</span>
               <SourceBadge source={selected.source} />
             </div>
 
             {/* Audio player card */}
-            <div className="rounded-xl border border-border bg-muted/20 p-4 mb-6">
+            <div className="rounded-md border border-border bg-muted/20 p-4 mb-6">
               <CaptureInlinePlayer
                 audioUrl={apiClient.getCaptureAudioUrl(selected.id)}
                 fallbackDurationMs={selected.duration_ms}
@@ -686,7 +673,7 @@ export function CapturesTab() {
             </div>
 
             {/* Transcript body */}
-            <div className="rounded-xl border border-border bg-muted/10">
+            <div className="rounded-md border border-border bg-muted/10">
               <Textarea
                 key={`${selected.id}-${showRefined}`}
                 defaultValue={
@@ -695,7 +682,7 @@ export function CapturesTab() {
                     : selected.transcript_raw
                 }
                 readOnly
-                className="text-[15px] leading-relaxed min-h-[260px] border-0 bg-transparent resize-none focus-visible:ring-0 focus-visible:ring-offset-0 p-6"
+                className="text-[15px] leading-relaxed min-h-[260px] border-0 bg-transparent resize-none p-6"
               />
             </div>
 

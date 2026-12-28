@@ -1,0 +1,39 @@
+name: A bug you already looked into with an AI assistant
+description: The cause is found, and a repair is proposed or was tried. There is no personal support here.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This project has no personal support: a question or "it does not work" gets no answer here. Look for the cause first, with your AI assistant: in the app, Settings, General, "Debug with AI". The [guide it follows](https://github.com/kilworks/voix-studio-app/blob/main/docs/DEBUG_WITH_AI.md) is made for that.
+
+        This form is for a bug that can touch other people, once you know where it comes from. If you repaired it, a pull request is better.
+
+        This page is public. No recording, no voice file, no name of a real person, no key.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens
+      description: What you did, what you expected, what you got. The exact words of the message help most.
+    validations:
+      required: true
+  - type: textarea
+    id: cause
+    attributes:
+      label: The cause you found
+      description: The file, the setting or the line of the report that shows it.
+    validations:
+      required: true
+  - type: textarea
+    id: repair
+    attributes:
+      label: The repair you propose or tried
+      description: What you changed, and what each try gave.
+    validations:
+      required: true
+  - type: textarea
+    id: report
+    attributes:
+      label: The "Debug with AI" report
+      description: Settings, General, "Debug with AI", then Copy. It holds the version and what your PC is. Read it before you paste it.
+    validations:
+      required: true

@@ -54,15 +54,19 @@ export const usePlayerStore = create<PlayerState>((set) => ({
       shouldAutoPlay: false,
     }),
   setAudioWithAutoPlay: (url, id, profileId, title) =>
-    set({
-      audioUrl: url,
-      audioId: id,
-      profileId: profileId || null,
-      title: title || null,
-      currentTime: 0,
-      isPlaying: false,
-      shouldRestart: false,
-      shouldAutoPlay: true,
+    set((state) => {
+      // The same address loads nothing: the player has to be told to start again
+      const again = state.audioUrl === url && state.duration > 0;
+      return {
+        audioUrl: url,
+        audioId: id,
+        profileId: profileId || null,
+        title: title || null,
+        currentTime: 0,
+        isPlaying: false,
+        shouldRestart: again,
+        shouldAutoPlay: !again,
+      };
     }),
   setIsPlaying: (playing) => set({ isPlaying: playing }),
   setCurrentTime: (time) => set({ currentTime: time }),

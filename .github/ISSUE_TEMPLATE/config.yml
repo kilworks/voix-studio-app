@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: A security problem, or a voice used without agreement
+    url: https://github.com/kilworks/voix-studio-app/security/advisories/new
+    about: Only the maintainers read it.

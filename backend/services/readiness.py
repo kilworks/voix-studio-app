@@ -38,6 +38,10 @@ def config_is_downloaded(cfg) -> bool:
     """Same rule as /models/status: main repo plus any auxiliary repos."""
     from ..backends.base import ANY_WEIGHT_EXTENSIONS, is_model_cached
 
+    if cfg.added:
+        from .added_models import ready
+
+        return ready(cfg.added)
     return all(
         is_model_cached(repo, weight_extensions=ANY_WEIGHT_EXTENSIONS) for repo in (cfg.hf_repo_id, *cfg.aux_hf_repo_ids)
     )
@@ -61,10 +65,17 @@ def _progress_percent(model_name: str) -> Optional[float]:
     return None
 
 
+def _waits_for_another(model_name: str) -> bool:
+    from ..backends import WAITING_FOR_DOWNLOAD
+    from ..utils.progress import get_progress_manager
+
+    return (get_progress_manager().get_progress(model_name) or {}).get("filename") == WAITING_FOR_DOWNLOAD
+
+
 def _size_text(size_mb: Optional[int]) -> str:
     if not size_mb:
         return ""
-    return f" ({size_mb / 1024:.1f} GB)" if size_mb >= 1024 else f" ({size_mb} MB)"
+    return f" ({size_mb / 1000:.1f} GB)" if size_mb >= 1000 else f" ({size_mb} MB)"
 
 
 def model_capability(capability: str, cfg, *, loading: Optional[set[str]] = None) -> dict[str, Any]:
@@ -82,6 +93,7 @@ def model_capability(capability: str, cfg, *, loading: Optional[set[str]] = None
         "display_name": cfg.display_name,
         "size_mb": cfg.size_mb or None,
         "progress": None,
+        "waiting": False,
         "remote": False,
         "reason": None,
         "fix": None,
@@ -105,10 +117,13 @@ def model_capability(capability: str, cfg, *, loading: Optional[set[str]] = None
         )
         return entry
     if task is not None:
+        waiting = _waits_for_another(cfg.model_name)
         entry.update(
             state="downloading",
-            progress=_progress_percent(cfg.model_name),
-            reason=f"{label} isn't ready: {cfg.display_name} is downloading.",
+            waiting=waiting,
+            progress=None if waiting else _progress_percent(cfg.model_name),
+            reason=f"{label} isn't ready: {cfg.display_name} "
+            + ("waits for another download to finish." if waiting else "is downloading."),
         )
         return entry
 

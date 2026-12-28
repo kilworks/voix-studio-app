@@ -7,6 +7,7 @@
  * Chatterbox Turbo is English-only.
  * Kokoro supports 8 languages.
  */
+import { addedFacts } from '@/lib/addedModels';
 
 /** All languages that any engine supports. */
 export const ALL_LANGUAGES = {
@@ -102,7 +103,8 @@ export const ENGINE_LANGUAGES: Record<string, readonly LanguageCode[]> = {
 
 /** Helper: get language options for a given engine. */
 export function getLanguageOptionsForEngine(engine: string) {
-  const codes = ENGINE_LANGUAGES[engine] ?? ENGINE_LANGUAGES.qwen;
+  const stated = addedFacts(engine)?.languages.filter((c): c is LanguageCode => c in ALL_LANGUAGES);
+  const codes = stated?.length ? stated : (ENGINE_LANGUAGES[engine] ?? ENGINE_LANGUAGES.qwen);
   return codes.map((code) => ({
     value: code,
     label: ALL_LANGUAGES[code],

@@ -52,7 +52,6 @@ import type {
   GenerationVersionResponse,
   HistoryResponse,
 } from '@/lib/api/types';
-import { BOTTOM_SAFE_AREA_PADDING } from '@/lib/constants/ui';
 import {
   useClearFailedGenerations,
   useDeleteGeneration,
@@ -137,8 +136,6 @@ export function HistoryTable() {
   const restartCurrentAudio = usePlayerStore((state) => state.restartCurrentAudio);
   const currentAudioId = usePlayerStore((state) => state.audioId);
   const isPlaying = usePlayerStore((state) => state.isPlaying);
-  const audioUrl = usePlayerStore((state) => state.audioUrl);
-  const isPlayerVisible = !!audioUrl;
 
   // Update accumulated history when new data arrives
   useEffect(() => {
@@ -590,7 +587,6 @@ export function HistoryTable() {
             ref={scrollRef}
             className={cn(
               'flex-1 min-h-0 overflow-y-auto space-y-2 pb-4',
-              isPlayerVisible && BOTTOM_SAFE_AREA_PADDING,
             )}
           >
             {history.map((gen) => {
@@ -617,14 +613,13 @@ export function HistoryTable() {
                 >
                   {/* Main row */}
                   <div
-                    role={isPlayable || isSelectable ? 'button' : undefined}
+                    role="group"
                     tabIndex={isPlayable || isSelectable ? 0 : undefined}
                     className={cn(
                       'flex items-stretch gap-4 h-26 p-3 outline-none',
                       (isPlayable || isSelectable) && 'hover:bg-muted/70 cursor-pointer rounded-md',
                       isVersionsExpanded && 'rounded-b-none',
                     )}
-                    aria-pressed={isSelectable ? isSelected : undefined}
                     aria-label={
                       isSelectable
                         ? t(
@@ -704,7 +699,7 @@ export function HistoryTable() {
 
                     {/* Left side - Meta information */}
                     <div className="flex flex-col gap-1.5 w-48 shrink-0 justify-center">
-                      <div className="font-medium text-sm truncate" title={gen.profile_name}>
+                      <div className="font-display text-sm text-white truncate" title={gen.profile_name}>
                         {gen.profile_name}
                       </div>
                       <div className="flex items-center gap-2">
@@ -763,7 +758,7 @@ export function HistoryTable() {
                         variant="ghost"
                         size="icon"
                         className={cn(
-                          'h-6 w-6 text-muted-foreground/50 hover:bg-muted-foreground/20 hover:text-muted-foreground',
+                          'h-6 w-6 text-muted-foreground hover:bg-muted-foreground/20 hover:text-muted-foreground',
                           gen.is_favorited && 'text-accent hover:text-accent',
                         )}
                         aria-label={gen.is_favorited ? 'Unfavorite' : 'Favorite'}
@@ -779,7 +774,7 @@ export function HistoryTable() {
                           variant="ghost"
                           size="icon"
                           className={cn(
-                            'h-6 w-6 text-muted-foreground/50 hover:bg-muted-foreground/20 hover:text-muted-foreground',
+                            'h-6 w-6 text-muted-foreground hover:bg-muted-foreground/20 hover:text-muted-foreground',
                             isVersionsExpanded && 'text-accent hover:text-accent',
                           )}
                           aria-label={i18n.t('ui.toggle_versions')}
@@ -794,7 +789,7 @@ export function HistoryTable() {
                           <Button
                             variant="ghost"
                             size="icon"
-                            className="h-6 w-6 text-muted-foreground/50 hover:bg-muted-foreground/20 hover:text-muted-foreground"
+                            className="h-6 w-6 text-muted-foreground hover:bg-muted-foreground/20 hover:text-muted-foreground"
                             aria-label={i18n.t('ui.retry_generation')}
                             onClick={() => handleRetry(gen.id)}
                           >
@@ -803,7 +798,7 @@ export function HistoryTable() {
                           <Button
                             variant="ghost"
                             size="icon"
-                            className="h-6 w-6 text-muted-foreground/50 hover:bg-muted-foreground/20 hover:text-muted-foreground"
+                            className="h-6 w-6 text-muted-foreground hover:bg-muted-foreground/20 hover:text-muted-foreground"
                             aria-label={i18n.t('ui.delete_generation')}
                             disabled={deleteGeneration.isPending}
                             onClick={() => handleDeleteClick(gen.id, gen.profile_name)}
@@ -815,7 +810,7 @@ export function HistoryTable() {
                         <Button
                           variant="ghost"
                           size="icon"
-                          className="h-6 w-6 text-muted-foreground/50 hover:bg-muted-foreground/20 hover:text-muted-foreground"
+                          className="h-6 w-6 text-muted-foreground hover:bg-muted-foreground/20 hover:text-muted-foreground"
                           aria-label={i18n.t('ui.cancel_generation')}
                           disabled={isCancelling}
                           onClick={() => cancelGeneration.mutate(gen.id)}
@@ -832,7 +827,7 @@ export function HistoryTable() {
                             <Button
                               variant="ghost"
                               size="icon"
-                              className="h-6 w-6 text-muted-foreground/50 hover:bg-muted-foreground/20 hover:text-muted-foreground"
+                              className="h-6 w-6 text-muted-foreground hover:bg-muted-foreground/20 hover:text-muted-foreground"
                               aria-label={t('history.actions.menu')}
                               disabled={isGenerating}
                             >
@@ -930,7 +925,7 @@ export function HistoryTable() {
                                     </span>
                                   )}
                                   {showSource && (
-                                    <span className="text-[10px] text-muted-foreground/60 truncate">
+                                    <span className="text-[10px] text-muted-foreground truncate">
                                       from {sourceVersion.label}
                                     </span>
                                   )}

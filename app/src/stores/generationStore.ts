@@ -15,6 +15,9 @@ interface GenerationState {
   activeGenerationId: string | null;
 }
 
+/** Sounds nobody asked for on this page (a batch, a page opened again): followed, but not played by themselves. */
+export const foundRunning = new Set<string>();
+
 export const useGenerationStore = create<GenerationState>((set, get) => ({
   pendingGenerationIds: new Set(),
   isGenerating: false,

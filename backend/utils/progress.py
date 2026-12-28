@@ -149,6 +149,11 @@ class ProgressManager:
             progress = self._progress.get(model_name)
             return progress.copy() if progress else None
     
+    def clear(self, model_name: str) -> bool:
+        """Forget a download given up. Says if there was one."""
+        with self._lock:
+            return self._progress.pop(model_name, None) is not None
+
     def get_all_active(self) -> List[Dict]:
         """Get all active downloads (status is 'downloading' or 'extracting'). Thread-safe."""
         active = []

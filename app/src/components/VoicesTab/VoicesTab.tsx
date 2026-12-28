@@ -1,11 +1,10 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Mic, Plus, Search, Sparkles } from 'lucide-react';
+import { Link } from '@tanstack/react-router';
+import { Film, Mic, Plus, Search } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 
-import { MultiSelect } from '@/components/ui/multi-select';
 import {
   Table,
   TableBody,
@@ -15,12 +14,9 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { ProfileForm } from '@/components/VoiceProfiles/ProfileForm';
-import { apiClient } from '@/lib/api/client';
 import type { VoiceProfileResponse } from '@/lib/api/types';
-import { BOTTOM_SAFE_AREA_PADDING } from '@/lib/constants/ui';
 import { useProfiles } from '@/lib/hooks/useProfiles';
 import { cn } from '@/lib/utils/cn';
-import { usePlayerStore } from '@/stores/playerStore';
 import { useServerStore } from '@/stores/serverStore';
 import { useUIStore } from '@/stores/uiStore';
 import { VoiceInspector } from './VoiceInspector';
@@ -28,20 +24,19 @@ import { VoiceInspector } from './VoiceInspector';
 export function VoicesTab() {
   const { t } = useTranslation();
   const { data: profiles, isLoading } = useProfiles();
-  const queryClient = useQueryClient();
   const setDialogOpen = useUIStore((state) => state.setProfileDialogOpen);
   const selectedVoiceId = useUIStore((state) => state.selectedVoiceId);
   const setSelectedVoiceId = useUIStore((state) => state.setSelectedVoiceId);
   const scrollRef = useRef<HTMLDivElement>(null);
-  const audioUrl = usePlayerStore((state) => state.audioUrl);
-  const isPlayerVisible = !!audioUrl;
   const [search, setSearch] = useState('');
 
   const filteredProfiles = useMemo(() => {
     if (!profiles) return [];
-    if (!search.trim()) return profiles;
+    // By name: the tones of a voice stand under it
+    const sorted = [...profiles].sort((a, b) => a.name.localeCompare(b.name));
+    if (!search.trim()) return sorted;
     const q = search.toLowerCase();
-    return profiles.filter(
+    return sorted.filter(
       (p) =>
         p.name.toLowerCase().includes(q) ||
         p.description?.toLowerCase().includes(q) ||
@@ -60,40 +55,6 @@ export function VoicesTab() {
     }
   }, [profiles, selectedVoiceId, setSelectedVoiceId]);
 
-  // Get channel assignments for each profile
-  const { data: channelAssignments } = useQuery({
-    queryKey: ['profile-channels'],
-    queryFn: async () => {
-      if (!profiles) return {};
-      const assignments: Record<string, string[]> = {};
-      for (const profile of profiles) {
-        try {
-          const result = await apiClient.getProfileChannels(profile.id);
-          assignments[profile.id] = result.channel_ids;
-        } catch {
-          assignments[profile.id] = [];
-        }
-      }
-      return assignments;
-    },
-    enabled: !!profiles,
-  });
-
-  // Get all channels
-  const { data: channels } = useQuery({
-    queryKey: ['channels'],
-    queryFn: () => apiClient.listChannels(),
-  });
-
-  const handleChannelChange = async (profileId: string, channelIds: string[]) => {
-    try {
-      await apiClient.setProfileChannels(profileId, channelIds);
-      queryClient.invalidateQueries({ queryKey: ['profile-channels'] });
-    } catch (error) {
-      console.error('Failed to update channels:', error);
-    }
-  };
-
   if (isLoading) {
     return (
       <div className="flex items-center justify-center h-full">
@@ -103,26 +64,28 @@ export function VoicesTab() {
   }
 
   return (
-    <div className="h-full flex gap-0 overflow-hidden -mx-8">
+    <div className="h-full flex gap-0 overflow-hidden -mx-3 min-[1000px]:-mx-5">
       {/* Left: Table */}
       <div className="flex-1 min-w-0 flex flex-col relative overflow-hidden">
-        {/* Scroll Mask */}
-        <div className="absolute top-0 left-0 right-0 h-16 bg-gradient-to-b from-background to-transparent z-10 pointer-events-none" />
-
         {/* Fixed Header */}
-        <div className="absolute top-0 left-0 right-0 z-20 pl-8 pr-8">
+        <div className="absolute top-0 left-0 right-0 z-20 px-6">
           <div className="flex items-center gap-3 mb-6">
-            <h1 className="text-2xl font-bold">{t('voicesTab.title')}</h1>
+            <h1 className="text-2xl">{t('voicesTab.title')}</h1>
             <div className="flex-1" />
-            <div className="relative w-[240px]">
+            <div className="relative w-[240px] min-w-0">
               <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
               <Input
                 placeholder={t('voicesTab.searchPlaceholder')}
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                className="h-10 pl-8 text-sm rounded-full focus-visible:ring-0 focus-visible:ring-offset-0"
+                className="h-10 pl-8 text-sm rounded-md"
               />
             </div>
+            <Button variant="outline" asChild>
+              <Link to="/voices/clips">
+                <Film /> {t('voicesTab.fromClips')}
+              </Link>
+            </Button>
             <Button onClick={() => setDialogOpen(true)}>
               <Plus className="h-4 w-4 mr-2" />
               {t('voicesTab.newVoice')}
@@ -135,19 +98,13 @@ export function VoicesTab() {
           ref={scrollRef}
           className={cn(
             'flex-1 overflow-y-auto overflow-x-hidden pt-16 relative z-0',
-            isPlayerVisible && BOTTOM_SAFE_AREA_PADDING,
           )}
         >
-          <Table className="table-fixed [&_td:first-child]:pl-8 [&_th:first-child]:pl-8">
+          <Table className="table-fixed [&_td:first-child]:pl-6 [&_th:first-child]:pl-6">
             <TableHeader>
               <TableRow>
-                <TableHead className="w-[30%]">{t('voicesTab.columns.name')}</TableHead>
-                <TableHead className="w-[10%]">{t('voicesTab.columns.language')}</TableHead>
-                <TableHead className="w-[10%]">{t('voicesTab.columns.generations')}</TableHead>
-                <TableHead className="w-[8%]">{t('voicesTab.columns.samples')}</TableHead>
-                <TableHead className="w-[8%]">{t('voicesTab.columns.effects')}</TableHead>
-                <TableHead className="w-[24%]">{t('voicesTab.columns.channels')}</TableHead>
-                <TableHead className="w-6"></TableHead>
+                <TableHead className="w-[75%]">{t('voicesTab.columns.name')}</TableHead>
+                <TableHead>{t('voicesTab.columns.samples')}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -157,9 +114,6 @@ export function VoicesTab() {
                   profile={profile}
                   isSelected={selectedVoiceId === profile.id}
                   onSelect={() => setSelectedVoiceId(profile.id)}
-                  channelIds={channelAssignments?.[profile.id] || []}
-                  channels={channels || []}
-                  onChannelChange={(channelIds) => handleChannelChange(profile.id, channelIds)}
                 />
               ))}
             </TableBody>
@@ -169,7 +123,7 @@ export function VoicesTab() {
 
       {/* Right: Inspector */}
       {selectedVoiceId && (
-        <div className="w-[340px] shrink-0 border-l border-t rounded-tl-xl bg-muted/30">
+        <div className="w-[36%] min-w-[240px] max-w-[340px] shrink-0 border-l border-t bg-muted/30">
           <VoiceInspector key={selectedVoiceId} profileId={selectedVoiceId} />
         </div>
       )}
@@ -183,26 +137,13 @@ interface VoiceRowProps {
   profile: VoiceProfileResponse;
   isSelected: boolean;
   onSelect: () => void;
-  channelIds: string[];
-  channels: Array<{ id: string; name: string; is_default: boolean }>;
-  onChannelChange: (channelIds: string[]) => void;
 }
 
-function VoiceRow({
-  profile,
-  isSelected,
-  onSelect,
-  channelIds,
-  channels,
-  onChannelChange,
-}: VoiceRowProps) {
+function VoiceRow({ profile, isSelected, onSelect }: VoiceRowProps) {
   const { t } = useTranslation();
   const serverUrl = useServerStore((state) => state.serverUrl);
   const [avatarError, setAvatarError] = useState(false);
   const avatarUrl = profile.avatar_path ? `${serverUrl}/profiles/${profile.id}/avatar` : null;
-
-  const enabledEffects = profile.effects_chain?.filter((e) => e.enabled) ?? [];
-  const effectsSummary = enabledEffects.map((e) => e.type).join(' → ');
 
   return (
     <TableRow
@@ -211,7 +152,7 @@ function VoiceRow({
     >
       <TableCell>
         <div className="flex w-full min-w-0 items-center gap-2">
-          <div className="h-8 w-8 rounded-full bg-muted flex items-center justify-center shrink-0 overflow-hidden">
+          <div className="h-8 w-8 rounded-md bg-muted flex items-center justify-center shrink-0 overflow-hidden">
             {avatarUrl && !avatarError ? (
               <img
                 src={avatarUrl}
@@ -224,42 +165,14 @@ function VoiceRow({
             )}
           </div>
           <div className="min-w-0">
-            <div className="font-medium truncate">{profile.name}</div>
+            <div className="font-display text-sm text-white truncate">{profile.name}</div>
             {profile.description && (
               <div className="text-sm text-muted-foreground truncate">{profile.description}</div>
             )}
           </div>
         </div>
       </TableCell>
-      <TableCell>{profile.language}</TableCell>
-      <TableCell>{profile.generation_count}</TableCell>
       <TableCell>{profile.sample_count}</TableCell>
-      <TableCell>
-        {enabledEffects.length > 0 ? (
-          <span
-            className="inline-flex items-center gap-1 text-xs text-accent"
-            title={effectsSummary}
-          >
-            <Sparkles className="h-3 w-3 fill-accent" />
-            {enabledEffects.length}
-          </span>
-        ) : (
-          <span className="text-xs text-muted-foreground">—</span>
-        )}
-      </TableCell>
-      <TableCell onClick={(e) => e.stopPropagation()}>
-        <MultiSelect
-          options={channels.map((ch) => ({
-            value: ch.id,
-            label: ch.is_default ? t('voicesTab.channelDefaultLabel', { name: ch.name }) : ch.name,
-          }))}
-          value={channelIds}
-          onChange={onChannelChange}
-          placeholder={t('voicesTab.selectChannels')}
-          className="w-full"
-        />
-      </TableCell>
-      <TableCell />
     </TableRow>
   );
 }

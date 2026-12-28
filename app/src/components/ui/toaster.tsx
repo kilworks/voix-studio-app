@@ -1,3 +1,4 @@
+import { DebugButton } from '@/components/DebugWithAi/DebugWithAi';
 import { usePlayerStore } from '@/stores/playerStore';
 import {
   Toast,
@@ -22,6 +23,12 @@ export function Toaster() {
             {description && <ToastDescription>{description}</ToastDescription>}
           </div>
           {action}
+          {props.variant === 'destructive' && (
+            <DebugButton
+              className="shrink-0 text-foreground"
+              error={typeof description === 'string' ? description : undefined}
+            />
+          )}
           <ToastClose />
         </Toast>
       ))}

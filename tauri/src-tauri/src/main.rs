@@ -1,6 +1,7 @@
 // Prevents additional console window on Windows in release, DO NOT REMOVE!!
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod debug_with_ai;
 mod accessibility;
 mod app_folders;
 mod audio_capture;
@@ -210,14 +211,21 @@ fn is_voicebox_health(body: &serde_json::Value) -> bool {
         && body.get("gpu_available").map(|v| v.is_boolean()).unwrap_or(false)
 }
 
-/// The graphics engine on disk must come from the pack made with this build (set by the build).
+/// The graphics engine on disk must come from the pack made with this build. Without a pin: only while developing.
 fn gpu_engine_is_ours(cuda_dir: &std::path::Path, expected: Option<&str>) -> bool {
     match expected {
         Some(expected) if !expected.is_empty() => std::fs::read_to_string(cuda_dir.join("pack.sha256"))
             .map(|found| found.trim() == expected)
             .unwrap_or(false),
-        _ => true,
+        _ => cfg!(debug_assertions),
     }
+}
+
+/// The pack made with this build: `gpu_pack.json`, put next to the application by its installer.
+fn pinned_pack(folder: &std::path::Path) -> Option<String> {
+    let text = std::fs::read_to_string(folder.join("gpu_pack.json")).ok()?;
+    let pin: serde_json::Value = serde_json::from_str(&text).ok()?;
+    pin["sha256"].as_str().map(str::to_owned)
 }
 
 /// Whether an executable path or image name is one of the server sidecars
@@ -433,8 +441,36 @@ async fn probe_binary_version(exe: &std::path::Path, cwd: &std::path::Path) -> O
     }
 }
 
+/// A step of the start, kept in logs/window.log: the only trace left when the server does not start.
+macro_rules! step {
+    ($app:expr, $($text:tt)*) => { debug_with_ai::note(&$app, &format!($($text)*)) };
+}
+
 #[command]
 async fn start_server(
+    app: tauri::AppHandle,
+    state: State<'_, ServerState>,
+    remote: Option<bool>,
+    models_dir: Option<String>,
+) -> Result<String, String> {
+    step!(app, "start asked, version {}", app.config().version.clone().unwrap_or_default());
+    let result = launch_server(app.clone(), state, remote, models_dir).await;
+    match &result {
+        Ok(_) => step!(app, "start done"),
+        Err(e) => {
+            step!(app, "start failed: {}", e);
+            if e.contains("ended unexpectedly") {
+                // forget it, or Retry would believe that this dead server runs
+                let state = app.state::<ServerState>();
+                state.child.lock().unwrap().take();
+                state.server_pid.lock().unwrap().take();
+            }
+        }
+    }
+    result
+}
+
+async fn launch_server(
     app: tauri::AppHandle,
     state: State<'_, ServerState>,
     remote: Option<bool>,
@@ -473,7 +509,7 @@ async fn start_server(
                         if let Ok(pid) = pid_str.parse::<u32>() {
                             let server_version = running_server_version(SERVER_PORT).await;
                             if running_server_matches_app(&app_version, server_version.as_deref()) {
-                                println!("Found existing voix-studio-server on port {} (PID: {}), reusing it", SERVER_PORT, pid);
+                                step!(app, "Found existing voix-studio-server on port {} (PID: {}), reusing it", SERVER_PORT, pid);
                                 // Store the PID so we can kill it on exit if needed
                                 *state.server_pid.lock().unwrap() = Some(pid);
                                 return Ok(format!("http://127.0.0.1:{}", SERVER_PORT));
@@ -486,7 +522,7 @@ async fn start_server(
                                 )
                                 .await;
                             }
-                            println!(
+                            step!(app,
                                 "Existing voix-studio-server on port {} (PID: {}) is v{}, app is v{}; replacing it",
                                 SERVER_PORT, pid, server_version.unwrap_or_default(), app_version
                             );
@@ -496,12 +532,12 @@ async fn start_server(
                     } else {
                         // Process name doesn't contain "voicebox" — could be an external
                         // Python/uvicorn/Docker server. Verify via HTTP health check.
-                        println!("Port {} in use by '{}' (PID: {}), checking if it's a Voicebox server...", SERVER_PORT, command, pid_str);
+                        step!(app, "Port {} in use by '{}' (PID: {}), checking if it's a Voicebox server...", SERVER_PORT, command, pid_str);
                         if check_health(SERVER_PORT).await {
-                            println!("Health check passed — reusing external server on port {}", SERVER_PORT);
+                            step!(app, "Health check passed, reusing external server on port {}", SERVER_PORT);
                             return Ok(format!("http://127.0.0.1:{}", SERVER_PORT));
                         }
-                        println!("Health check failed — port is occupied by a non-Voicebox process");
+                        step!(app, "Health check failed, port is occupied by a non-Voicebox process");
                         return Err(format!(
                             "Port {} is already in use by another application ({}). \
                              Close it or change the Voicebox server port.",
@@ -524,14 +560,14 @@ async fn start_server(
             if let Some(pid) = find_voicebox_pid_on_port(SERVER_PORT) {
                 let server_version = running_server_version(SERVER_PORT).await;
                 if running_server_matches_app(&app_version, server_version.as_deref()) {
-                    println!("Found existing voix-studio-server on port {} (PID: {}), reusing it", SERVER_PORT, pid);
+                    step!(app, "Found existing voix-studio-server on port {} (PID: {}), reusing it", SERVER_PORT, pid);
                     *state.server_pid.lock().unwrap() = Some(pid);
                     return Ok(format!("http://127.0.0.1:{}", SERVER_PORT));
                 }
                 if !is_voicebox_sidecar(pid) {
                     return reuse_external_server(SERVER_PORT, pid, server_version.as_deref()).await;
                 }
-                println!(
+                step!(app,
                     "Existing voix-studio-server on port {} (PID: {}) is v{}, app is v{}; replacing it",
                     SERVER_PORT, pid, server_version.unwrap_or_default(), app_version
                 );
@@ -539,9 +575,9 @@ async fn start_server(
             } else {
                 // Process name doesn't match — could be an external Python/Docker server.
                 // Verify via HTTP health check before giving up.
-                println!("Port {} in use by unknown process, checking if it's a Voicebox server...", SERVER_PORT);
+                step!(app, "Port {} in use by unknown process, checking if it's a Voicebox server...", SERVER_PORT);
                 if check_health(SERVER_PORT).await {
-                    println!("Health check passed — reusing external server on port {}", SERVER_PORT);
+                    step!(app, "Health check passed, reusing external server on port {}", SERVER_PORT);
                     return Ok(format!("http://127.0.0.1:{}", SERVER_PORT));
                 }
                 return Err(format!(
@@ -566,10 +602,9 @@ async fn start_server(
     std::fs::create_dir_all(&data_dir)
         .map_err(|e| format!("Failed to create data dir: {}", e))?;
 
-    println!("=================================================================");
-    println!("Starting voix-studio-server sidecar");
-    println!("Data directory: {:?}", data_dir);
-    println!("Remote mode: {}", remote.unwrap_or(false));
+    step!(app, "Starting voix-studio-server sidecar");
+    step!(app, "Data directory: {:?}", data_dir);
+    step!(app, "Remote mode: {}", remote.unwrap_or(false));
 
     // Check for ROCm backend in data directory (onedir layout: backends/rocm/)
     let rocm_binary = {
@@ -581,17 +616,17 @@ async fn start_server(
         };
         let exe_path = rocm_dir.join(rocm_name);
         if exe_path.exists() {
-            println!("Found ROCm backend at {:?}", rocm_dir);
+            step!(app, "Found ROCm backend at {:?}", rocm_dir);
 
             let app_version = app.config().version.clone().unwrap_or_default();
             let binary_version = probe_binary_version(&exe_path, &rocm_dir).await;
             let version_ok = if !app_version.is_empty()
                 && binary_version.as_deref() == Some(app_version.as_str())
             {
-                println!("ROCm binary version {} matches app version", app_version);
+                step!(app, "ROCm binary version {} matches app version", app_version);
                 true
             } else {
-                println!(
+                step!(app,
                     "ROCm binary version mismatch: binary={}, app={}. Falling back to CPU.",
                     binary_version.as_deref().unwrap_or("<unknown>"),
                     app_version
@@ -605,7 +640,7 @@ async fn start_server(
                 None
             }
         } else {
-            println!("No ROCm backend found");
+            step!(app, "No ROCm backend found");
             None
         }
     };
@@ -620,7 +655,7 @@ async fn start_server(
         };
         let exe_path = cuda_dir.join(cuda_name);
         if exe_path.exists() {
-            println!("Found CUDA backend at {:?}", cuda_dir);
+            step!(app, "Found CUDA backend at {:?}", cuda_dir);
 
             // Version check: run --version from the onedir directory so
             // PyInstaller can find its support files for the fast --version path
@@ -629,10 +664,10 @@ async fn start_server(
             let version_ok = if !app_version.is_empty()
                 && binary_version.as_deref() == Some(app_version.as_str())
             {
-                println!("CUDA binary version {} matches app version", app_version);
+                step!(app, "CUDA binary version {} matches app version", app_version);
                 true
             } else {
-                println!(
+                step!(app,
                     "CUDA binary version mismatch: binary={}, app={}. Falling back to CPU.",
                     binary_version.as_deref().unwrap_or("<unknown>"),
                     app_version
@@ -640,14 +675,15 @@ async fn start_server(
                 false
             };
 
-            if version_ok && gpu_engine_is_ours(&cuda_dir, option_env!("VOIX_GPU_PACK_SHA256")) {
+            let pinned = std::env::current_exe().ok().and_then(|exe| pinned_pack(exe.parent()?));
+            if version_ok && gpu_engine_is_ours(&cuda_dir, pinned.as_deref()) {
                 Some(exe_path)
             } else {
-                println!("CUDA backend not used: other version or other build");
+                step!(app, "CUDA backend not used: other version or other build");
                 None
             }
         } else {
-            println!("No CUDA backend found, using bundled CPU binary");
+            step!(app, "No CUDA backend found, using bundled CPU binary");
             None
         }
     };
@@ -657,7 +693,7 @@ async fn start_server(
     let mut sidecar = match sidecar_result {
         Ok(s) => s,
         Err(e) => {
-            eprintln!("Failed to get sidecar: {}", e);
+            step!(app, "Failed to get sidecar: {}", e);
 
             // In dev mode, check if the server is already running (started manually)
             #[cfg(debug_assertions)]
@@ -670,7 +706,7 @@ async fn start_server(
                     &format!("127.0.0.1:{}", SERVER_PORT).parse().unwrap(),
                     std::time::Duration::from_secs(1),
                 ).is_ok() {
-                    println!("Found server already running on port {}", SERVER_PORT);
+                    step!(app, "Found server already running on port {}", SERVER_PORT);
                     return Ok(format!("http://127.0.0.1:{}", SERVER_PORT));
                 }
 
@@ -688,7 +724,7 @@ async fn start_server(
         }
     };
 
-    println!("Sidecar command created successfully");
+    step!(app, "Sidecar command created successfully");
 
     // Build common args
     let data_dir_str = data_dir
@@ -704,7 +740,7 @@ async fn start_server(
     // Resolve the custom models directory from the parameter or stored state
     let effective_models_dir = models_dir.or_else(|| state.models_dir.lock().unwrap().clone());
     if let Some(ref dir) = effective_models_dir {
-        println!("Custom models directory: {}", dir);
+        step!(app, "Custom models directory: {}", dir);
     }
 
     // Respect backend override (e.g., user wants CPU even though a GPU binary
@@ -734,7 +770,7 @@ async fn start_server(
 
         if let Some(ref rocm_path) = rocm_binary {
             let rocm_dir = rocm_path.parent().unwrap();
-            println!("Launching ROCm backend: {:?} (cwd: {:?})", rocm_path, rocm_dir);
+            step!(app, "Launching ROCm backend: {:?} (cwd: {:?})", rocm_path, rocm_dir);
             let mut cmd = app.shell().command(rocm_path.to_str().unwrap());
             cmd = cmd.current_dir(rocm_dir);
             cmd = cmd.args(["--data-dir", &data_dir_str, "--port", &port_str, "--parent-pid", &parent_pid_str]);
@@ -742,14 +778,14 @@ async fn start_server(
             if let Some(ref dir) = effective_models_dir { cmd = cmd.env("VOICEBOX_MODELS_DIR", dir); }
             match cmd.spawn() {
                 Ok(r) => { gpu_spawn = Some(Ok(r)); }
-                Err(e) => { println!("ROCm spawn failed ({}), trying CUDA/CPU fallback", e); }
+                Err(e) => { step!(app, "ROCm spawn failed ({}), trying CUDA/CPU fallback", e); }
             }
         }
 
         if gpu_spawn.is_none() {
             if let Some(ref cuda_path) = cuda_binary {
                 let cuda_dir = cuda_path.parent().unwrap();
-                println!("Launching CUDA backend: {:?} (cwd: {:?})", cuda_path, cuda_dir);
+                step!(app, "Launching CUDA backend: {:?} (cwd: {:?})", cuda_path, cuda_dir);
                 let mut cmd = app.shell().command(cuda_path.to_str().unwrap());
                 cmd = cmd.current_dir(cuda_dir);
                 cmd = cmd.args(["--data-dir", &data_dir_str, "--port", &port_str, "--parent-pid", &parent_pid_str]);
@@ -757,7 +793,7 @@ async fn start_server(
                 if let Some(ref dir) = effective_models_dir { cmd = cmd.env("VOICEBOX_MODELS_DIR", dir); }
                 match cmd.spawn() {
                     Ok(r) => { gpu_spawn = Some(Ok(r)); }
-                    Err(e) => { println!("CUDA spawn failed ({}), falling back to CPU", e); }
+                    Err(e) => { step!(app, "CUDA spawn failed ({}), falling back to CPU", e); }
                 }
             }
         }
@@ -769,12 +805,12 @@ async fn start_server(
             sidecar = sidecar.args(["--data-dir", &data_dir_str, "--port", &port_str, "--parent-pid", &parent_pid_str]);
             if is_remote { sidecar = sidecar.args(["--host", "0.0.0.0"]); }
             if let Some(ref dir) = effective_models_dir { sidecar = sidecar.env("VOICEBOX_MODELS_DIR", dir); }
-            println!("Spawning bundled CPU server process...");
+            step!(app, "Spawning bundled CPU server process...");
             sidecar.spawn()
         }
     } else {
         // Override forces CPU — use bundled sidecar, GPU binary stays on disk
-        println!("Backend override=cpu: using bundled CPU sidecar");
+        step!(app, "Backend override=cpu: using bundled CPU sidecar");
         sidecar = sidecar.args(["--data-dir", &data_dir_str, "--port", &port_str, "--parent-pid", &parent_pid_str]);
         if is_remote {
             sidecar = sidecar.args(["--host", "0.0.0.0"]);
@@ -788,7 +824,7 @@ async fn start_server(
     let (mut rx, child) = match spawn_result {
         Ok(result) => result,
         Err(e) => {
-            eprintln!("Failed to spawn server process: {}", e);
+            step!(app, "Failed to spawn server process: {}", e);
 
             // In dev mode, check if a manually-started server is available
             #[cfg(debug_assertions)]
@@ -798,7 +834,7 @@ async fn start_server(
                     &format!("127.0.0.1:{}", SERVER_PORT).parse().unwrap(),
                     std::time::Duration::from_secs(1),
                 ).is_ok() {
-                    println!("Found manually-started server on port {}", SERVER_PORT);
+                    step!(app, "Found manually-started server on port {}", SERVER_PORT);
                     return Ok(format!("http://127.0.0.1:{}", SERVER_PORT));
                 }
 
@@ -825,8 +861,7 @@ async fn start_server(
         }
     };
 
-    println!("Server process spawned, waiting for ready signal...");
-    println!("=================================================================");
+    step!(app, "Server process spawned, waiting for ready signal...");
 
     // Store child process and PID
     let process_pid = child.pid();
@@ -841,7 +876,7 @@ async fn start_server(
 
     loop {
         if start_time.elapsed() > timeout {
-            eprintln!("Server startup timeout after 120 seconds");
+            step!(app, "Server startup timeout after 120 seconds");
             if !error_output.is_empty() {
                 eprintln!("Collected error output:");
                 for line in &error_output {
@@ -859,7 +894,7 @@ async fn start_server(
                 ).is_ok() {
                     // Kill the placeholder process
                     let _ = state.child.lock().unwrap().take();
-                    println!("Found manually-started server on port {}", SERVER_PORT);
+                    step!(app, "Found manually-started server on port {}", SERVER_PORT);
                     return Ok(format!("http://127.0.0.1:{}", SERVER_PORT));
                 }
             }
@@ -872,20 +907,20 @@ async fn start_server(
                 match event {
                     tauri_plugin_shell::process::CommandEvent::Stdout(line) => {
                         let line_str = String::from_utf8_lossy(&line);
-                        println!("Server output: {}", line_str);
+                        step!(app, "Server output: {}", line_str);
                         let _ = app.emit("server-log", serde_json::json!({
                             "stream": "stdout",
                             "line": line_str.trim_end(),
                         }));
 
                         if line_str.contains("Uvicorn running") || line_str.contains("Application startup complete") {
-                            println!("Server is ready!");
+                            step!(app, "Server is ready!");
                             break;
                         }
                     }
                     tauri_plugin_shell::process::CommandEvent::Stderr(line) => {
                         let line_str = String::from_utf8_lossy(&line).to_string();
-                        eprintln!("Server: {}", line_str);
+                        step!(app, "Server: {}", line_str);
                         let _ = app.emit("server-log", serde_json::json!({
                             "stream": "stderr",
                             "line": line_str.trim_end(),
@@ -898,7 +933,7 @@ async fn start_server(
 
                         // Uvicorn logs to stderr, so check there too
                         if line_str.contains("Uvicorn running") || line_str.contains("Application startup complete") {
-                            println!("Server is ready!");
+                            step!(app, "Server is ready!");
                             break;
                         }
                     }
@@ -920,7 +955,7 @@ async fn start_server(
                         // Clean up state
                         let _ = state.child.lock().unwrap().take();
                         let _ = state.server_pid.lock().unwrap().take();
-                        println!("Found manually-started server on port {}", SERVER_PORT);
+                        step!(app, "Found manually-started server on port {}", SERVER_PORT);
                         return Ok(format!("http://127.0.0.1:{}", SERVER_PORT));
                     }
 
@@ -937,7 +972,7 @@ async fn start_server(
 
                 #[cfg(not(debug_assertions))]
                 {
-                    eprintln!("Server process ended unexpectedly during startup!");
+                    step!(app, "Server process ended unexpectedly during startup!");
                     eprintln!("The server binary may have crashed or exited with an error.");
                     eprintln!("Check Console.app logs for more details (search for 'voicebox')");
                     return Err("Server process ended unexpectedly".to_string());
@@ -1722,6 +1757,14 @@ pub fn run() {
     #[cfg(target_os = "linux")]
     default_webkit_renderer();
 
+    // Inherited by the server, whichever engine it is: the voices the installer put next to the application.
+    if let Some(folder) = std::env::current_exe()
+        .ok()
+        .and_then(|exe| Some(exe.parent()?.join("starter-voices")))
+    {
+        std::env::set_var("VOIX_STUDIO_STARTER_VOICES", folder);
+    }
+
     tauri::Builder::default()
         // first, so a second launch only brings the window back instead of starting everything twice
         .plugin(tauri_plugin_single_instance::init(|app, _arguments, _folder| {
@@ -1877,6 +1920,9 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            debug_with_ai::problem_report,
+            debug_with_ai::claude_code_found,
+            debug_with_ai::fix_with_claude_code,
             start_server,
             stop_server,
             restart_server,
@@ -2111,6 +2157,9 @@ mod tests {
         std::fs::write(dir.join("pack.sha256"), "old").unwrap();
         assert!(!gpu_engine_is_ours(&dir, Some("new")));
         assert!(gpu_engine_is_ours(&dir, Some("old")));
+        assert_eq!(pinned_pack(&dir), None);
+        std::fs::write(dir.join("gpu_pack.json"), r#"{"sha256": "new", "size": 1, "parts": []}"#).unwrap();
+        assert_eq!(pinned_pack(&dir).as_deref(), Some("new"));
         std::fs::remove_dir_all(&dir).ok();
     }
 

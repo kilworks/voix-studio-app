@@ -3,25 +3,29 @@
 import asyncio
 import collections
 import logging
+import tempfile
 import unittest
 from unittest import mock
 
 from fastapi import HTTPException
 
-from backend import models
-from backend.services import report
+from backend import diagnose, models
 
 
 class AnyoneTest(unittest.TestCase):
     def test_the_report_holds_no_text_no_audio_and_no_user_name(self):
-        report.install()
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.addCleanup(setattr, diagnose._file, "path", diagnose._file.path)
+        diagnose.open_log(folder.name)
         log = logging.getLogger("backend.test")
         log.disabled = False
         try:
-            raise ValueError(r"cannot read C:\Users\Jérôme Dupont\secret line: the king is dead")
+            private = r"C:\Users\Jérôme Dupont\secret line: the king is dead"
+            raise ValueError(f"cannot read {private}")
         except ValueError:
             log.exception("failed on text %r", "the king is dead")
-        text = report.build()
+        text = diagnose.build(folder.name, port=9)
         self.assertIn("ValueError", text)
         self.assertIn("test_anyone.py", text)  # where it broke
         for secret in ("king", "Jérôme", "Dupont", "secret line", "Users"):

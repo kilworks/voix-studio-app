@@ -9,7 +9,7 @@ Mode differences:
   - "generate"   : full pipeline -- save clean version, optionally apply
                     effects and create a processed version.
   - "retry"      : re-runs a failed generation with the same seed.
-                    No effects, no version creation.
+                    Saved like a first one, with the timbre of the voice.
   - "regenerate" : re-runs with seed=None for variation.  Creates a new
                     version with an auto-incremented "take-N" label.
 """
@@ -19,13 +19,15 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
-import traceback
 from typing import Literal, Optional
 
 from .. import config
-from . import history, profiles
+from . import history, profiles, versions
 from ..database import get_db
+from ..utils.problems import CANCELLED, GPU_MEMORY, explain
 from ..utils.tasks import get_task_manager
+
+logger = logging.getLogger(__name__)
 
 
 def release_generation_memory(tts_model) -> None:
@@ -42,6 +44,58 @@ def release_generation_memory(tts_model) -> None:
         empty_device_cache(getattr(tts_model, "device", "cpu"))
     except Exception as e:
         logging.getLogger(__name__).debug("post-generation cache cleanup failed: %s", e)
+
+
+CARD_FAILURE_SIGNS = (
+    "cuda error",
+    "cuda driver error",
+    "cublas_status",
+    "cudnn_status",
+    "cufft error",
+    "kernel image",
+    "unable to find an engine to execute this computation",
+)
+
+
+def is_card_failure(exc: BaseException) -> bool:
+    """True when the card, not the text or the voice, is the cause: no memory left, driver or kernel error."""
+    message = str(exc).lower()
+    return (
+        explain(exc) == GPU_MEMORY
+        or type(exc).__name__ == "AcceleratorError"
+        or any(sign in message for sign in CARD_FAILURE_SIGNS)
+    )
+
+
+async def on_card_or_processor(work):
+    """Await ``work()``. When the card fails in the middle, await it once more on the processor.
+
+    ``work`` must load the model and make the voice prompt itself: both live on the card that failed.
+    """
+    from ..backends import unload_all_loaded_models
+    from ..backends.base import empty_device_cache
+    from . import accelerator
+
+    before = accelerator.get_report()["selected"]
+    try:
+        return await work()
+    except Exception as exc:
+        if is_card_failure(exc):
+            code = "out_of_memory" if explain(exc) == GPU_MEMORY else "stopped"
+            logging.getLogger(__name__).error("The card failed (%s): the same text goes on with the processor", code, exc_info=exc)
+            # off the event loop: it waits for a self-test in progress
+            await asyncio.to_thread(accelerator.give_up_card, code, (str(exc).splitlines() or [code])[0])
+        elif accelerator.get_report()["selected"] == before:
+            raise
+        # else another request changed the device under this one: its model and its voice were on two devices
+    # outside the except block: the error keeps the failed model's tensors alive
+    # a model another request already reloaded on the processor stays
+    await asyncio.to_thread(unload_all_loaded_models, on_card_only=True)
+    try:
+        empty_device_cache("cuda")  # a load that failed halfway belongs to no backend
+    except Exception as e:
+        logging.getLogger(__name__).debug("could not empty the card: %s", e)
+    return await work()
 
 
 async def run_generation(
@@ -81,21 +135,9 @@ async def run_generation(
     started = time.monotonic()
 
     try:
+        logger.info("speaking with engine %s, model %s (%s, %d characters)", engine, model_size, mode, len(text))
         tts_model = get_tts_backend_for_engine(engine)
 
-        if not tts_model.is_loaded():
-            await history.update_generation_status(generation_id, "loading_model", bg_db)
-
-        await load_engine_model(engine, model_size)
-
-        voice_prompt = await profiles.create_voice_prompt_for_profile(
-            profile_id,
-            bg_db,
-            use_cache=True,
-            engine=engine,
-        )
-
-        await history.update_generation_status(generation_id, "generating", bg_db)
         trim_fn = trim_tts_output if engine_needs_trim(engine) else None
         runaway_detector = has_tts_runaway if engine_retries_runaway(engine) else None
 
@@ -111,23 +153,35 @@ async def run_generation(
         if crossfade_ms is not None:
             gen_kwargs["crossfade_ms"] = crossfade_ms
 
-        audio, sample_rate = await generate_chunked_for_engine(
-            tts_model,
-            text,
-            voice_prompt,
-            engine=engine,
-            **gen_kwargs,
-        )
+        async def speak():
+            if not tts_model.is_loaded():
+                await history.update_generation_status(generation_id, "loading_model", bg_db)
+            await load_engine_model(engine, model_size)
+            voice_prompt = await profiles.create_voice_prompt_for_profile(
+                profile_id,
+                bg_db,
+                use_cache=True,
+                engine=engine,
+            )
+            await history.update_generation_status(generation_id, "generating", bg_db)
+            return await generate_chunked_for_engine(
+                tts_model,
+                text,
+                voice_prompt,
+                engine=engine,
+                **gen_kwargs,
+            )
 
-        # --- Normalize (generate and regenerate always; retry skips) -----
-        if normalize or mode == "regenerate":
+        audio, sample_rate = await on_card_or_processor(speak)
+
+        # --- Normalize (a first generation only when asked) --------------
+        if normalize or mode != "generate":
             audio = normalize_audio(audio)
 
-        duration = len(audio) / sample_rate
-
         # --- Persist audio and update status -----------------------------
-        if mode == "generate":
-            final_path = _save_generate(
+        if mode in ("generate", "retry"):
+            final_path = await _saved(
+                _save_generate,
                 generation_id=generation_id,
                 audio=audio,
                 sample_rate=sample_rate,
@@ -135,15 +189,9 @@ async def run_generation(
                 save_audio=save_audio,
                 db=bg_db,
             )
-        elif mode == "retry":
-            final_path = _save_retry(
-                generation_id=generation_id,
-                audio=audio,
-                sample_rate=sample_rate,
-                save_audio=save_audio,
-            )
         elif mode == "regenerate":
-            final_path = _save_regenerate(
+            final_path = await _saved(
+                _save_regenerate,
                 generation_id=generation_id,
                 version_id=version_id,
                 audio=audio,
@@ -151,6 +199,9 @@ async def run_generation(
                 save_audio=save_audio,
                 db=bg_db,
             )
+
+        # read from the file kept: a timbre can change the speed
+        duration = versions.sound_length(final_path) or len(audio) / sample_rate
 
         _record_generation_time(generation_id, time.monotonic() - started, bg_db)
         await history.update_generation_status(
@@ -166,16 +217,16 @@ async def run_generation(
             generation_id=generation_id,
             status="failed",
             db=bg_db,
-            error="Generation cancelled",
+            error=CANCELLED,
         )
         _notify_speak_end(generation_id, status="cancelled")
     except Exception as e:
-        traceback.print_exc()
+        logger.exception("sound not made (engine %s, model %s)", engine, model_size)
         await history.update_generation_status(
             generation_id=generation_id,
             status="failed",
             db=bg_db,
-            error=describe_generation_error(e, engine, model_size),
+            error=explain(e),
         )
         _notify_speak_end(generation_id, status="failed")
     else:
@@ -184,26 +235,6 @@ async def run_generation(
         task_manager.complete_generation(generation_id)
         bg_db.close()
         release_generation_memory(tts_model)
-
-
-def is_gpu_out_of_memory(exc: BaseException) -> bool:
-    """True for CUDA/XPU/MPS out-of-memory errors, without importing torch."""
-    if type(exc).__name__ == "OutOfMemoryError":
-        return True
-    message = str(exc).lower()
-    return "out of memory" in message and ("cuda" in message or "gpu" in message or "mps" in message)
-
-
-def describe_generation_error(exc: BaseException, engine: str, model_size: Optional[str]) -> str:
-    """Error text stored on a failed generation; GPU OOM gets an actionable hint."""
-    if not is_gpu_out_of_memory(exc):
-        return str(exc)
-    hint = "Your GPU ran out of memory while loading or running this model."
-    if engine in ("qwen", "qwen_custom_voice") and model_size == "1.7B":
-        hint += " Switch to the 0.6B model, which needs far less memory, or close other apps that use the GPU."
-    else:
-        hint += " Pick a smaller model, close other apps that use the GPU, or switch to CPU in Settings → GPU."
-    return f"{hint} ({str(exc).splitlines()[0] if str(exc).strip() else type(exc).__name__})"
 
 
 def _record_generation_time(generation_id: str, seconds: float, db) -> None:
@@ -234,6 +265,33 @@ def _notify_speak_end(generation_id: str, *, status: str) -> None:
         pass
 
 
+async def _to_the_end(work, *args, **options) -> tuple[asyncio.Future, bool]:
+    """Run *work* in a thread and wait for its end however often the sound is cancelled. Also says if it was."""
+    running = asyncio.ensure_future(asyncio.to_thread(work, *args, **options))
+    cancelled = False
+    while not running.done():
+        try:
+            await asyncio.wait([running])
+        except asyncio.CancelledError:
+            cancelled = True
+    return running, cancelled
+
+
+async def _saved(save, *, generation_id: str, db, **options) -> str:
+    """Run *save* in a thread: an effect waits for the model at work. Cancelled, it leaves no file and no version.
+
+    It always ends before anything else: it uses the same database session as what follows.
+    """
+    before = versions.undo_point(generation_id, db)
+    saving, cancelled = await _to_the_end(save, generation_id=generation_id, db=db, **options)
+    if cancelled:
+        failures = [saving.exception(), (await _to_the_end(versions.undo, generation_id, before, db))[0].exception()]
+        for failure in filter(None, failures):
+            logger.error("a cancelled sound could not be cleared", exc_info=failure)
+        raise asyncio.CancelledError
+    return saving.result()
+
+
 def _save_generate(
     *,
     generation_id: str,
@@ -255,7 +313,7 @@ def _save_generate(
 
     has_effects = effects_chain and any(e.get("enabled", True) for e in effects_chain)
 
-    versions_mod.create_version(
+    original = versions_mod.create_version(
         generation_id=generation_id,
         label="original",
         audio_path=config.to_storage_path(clean_audio_path),
@@ -285,30 +343,15 @@ def _save_generate(
             final_audio_path = str(processed_path)
             versions_mod.create_version(
                 generation_id=generation_id,
-                label="version-2",
+                label=versions_mod.TIMBRE_LABEL,
                 audio_path=config.to_storage_path(processed_path),
                 db=db,
                 effects_chain=effects_chain,
                 is_default=True,
+                source_version_id=original.id,
             )
 
     return config.to_storage_path(final_audio_path)
-
-
-def _save_retry(
-    *,
-    generation_id: str,
-    audio,
-    sample_rate: int,
-    save_audio,
-) -> str:
-    """Save retry output -- single file, no versions.
-
-    Returns the audio path.
-    """
-    audio_path = config.get_generations_dir() / f"{generation_id}.wav"
-    save_audio(audio, str(audio_path), sample_rate)
-    return config.to_storage_path(audio_path)
 
 
 async def generate_audio_sync(
@@ -347,19 +390,7 @@ async def generate_audio_sync(
     from . import tts
 
     bg_db = next(get_db())
-    tts_model = None
-    try:
-        tts_model = get_tts_backend_for_engine(engine)
-        await load_engine_model(engine, model_size)
-
-        voice_prompt = await profiles.create_voice_prompt_for_profile(
-            profile_id,
-            bg_db,
-            use_cache=True,
-            engine=engine,
-        )
-    finally:
-        bg_db.close()
+    tts_model = get_tts_backend_for_engine(engine)
 
     trim_fn = trim_tts_output if engine_needs_trim(engine) else None
     runaway_detector = has_tts_runaway if engine_retries_runaway(engine) else None
@@ -376,8 +407,15 @@ async def generate_audio_sync(
     if crossfade_ms is not None:
         gen_kwargs["crossfade_ms"] = crossfade_ms
 
-    try:
-        audio, sample_rate = await generate_chunked_for_engine(
+    async def speak():
+        await load_engine_model(engine, model_size)
+        voice_prompt = await profiles.create_voice_prompt_for_profile(
+            profile_id,
+            bg_db,
+            use_cache=True,
+            engine=engine,
+        )
+        return await generate_chunked_for_engine(
             tts_model,
             text,
             voice_prompt,
@@ -385,11 +423,15 @@ async def generate_audio_sync(
             **gen_kwargs,
         )
 
+    try:
+        audio, sample_rate = await on_card_or_processor(speak)
+
         if normalize:
             audio = normalize_audio(audio)
 
         return tts.audio_to_wav_bytes(audio, sample_rate)
     finally:
+        bg_db.close()
         release_generation_memory(tts_model)
 
 
@@ -419,6 +461,7 @@ def _save_regenerate(
 
     count = db.query(DBGenerationVersion).filter_by(generation_id=generation_id).count()
     label = f"take-{count + 1}"
+    shown = versions_mod.get_default_version(generation_id, db)
 
     versions_mod.create_version(
         generation_id=generation_id,
@@ -428,5 +471,11 @@ def _save_regenerate(
         effects_chain=None,
         is_default=True,
     )
+
+    # the new take keeps the timbre of the one it replaces
+    if shown and shown.effects_chain:
+        redone = versions_mod.set_timbre(generation_id, [e.model_dump() for e in shown.effects_chain], db)
+        if redone:
+            return redone.audio_path
 
     return config.to_storage_path(audio_path)

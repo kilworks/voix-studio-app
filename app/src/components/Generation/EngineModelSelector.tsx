@@ -1,7 +1,6 @@
 import i18n from '@/i18n';
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useMemo } from 'react';
-import type { UseFormReturn } from 'react-hook-form';
+import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ModelLicenceBadge } from '@/components/ModelLicenceBadge';
 import { FormControl } from '@/components/ui/form';
@@ -14,46 +13,18 @@ import {
 } from '@/components/ui/select';
 import { apiClient } from '@/lib/api/client';
 import type { ModelStatus, VoiceProfileResponse } from '@/lib/api/types';
-import { getLanguageOptionsForEngine } from '@/lib/constants/languages';
-import type { GenerationFormValues } from '@/lib/hooks/useGenerationForm';
+import { ENGINE_OPTIONS, modelLabel } from '@/lib/constants/engines';
 import { useSmallGpuVramMb } from '@/lib/hooks/useGpuVram';
+import { useSpeechModel } from '@/lib/hooks/useSpeechModel';
 import { useUnavailableEngines } from '@/lib/hooks/useUnavailableEngines';
 import { cn } from '@/lib/utils/cn';
+import {
+  type Engine,
+  isProfileCompatibleWithEngine,
+  type ModelSize,
+  type SpeechModel,
+} from '@/lib/voiceModel';
 import { useUIStore } from '@/stores/uiStore';
-
-/**
- * Engine/model options and their display metadata.
- * Adding a new engine means adding one entry here.
- */
-const ENGINE_OPTIONS = [
-  { value: 'qwen:1.7B', label: 'Qwen3-TTS 1.7B', engine: 'qwen', modelName: 'qwen-tts-1.7B' },
-  { value: 'qwen:0.6B', label: 'Qwen3-TTS 0.6B', engine: 'qwen', modelName: 'qwen-tts-0.6B' },
-  {
-    value: 'qwen_custom_voice:1.7B',
-    label: 'Qwen CustomVoice 1.7B',
-    engine: 'qwen_custom_voice',
-    modelName: 'qwen-custom-voice-1.7B',
-  },
-  {
-    value: 'qwen_custom_voice:0.6B',
-    label: 'Qwen CustomVoice 0.6B',
-    engine: 'qwen_custom_voice',
-    modelName: 'qwen-custom-voice-0.6B',
-  },
-  {
-    value: 'qwen_voice_design',
-    label: 'Qwen VoiceDesign 1.7B',
-    engine: 'qwen_voice_design',
-    modelName: 'qwen-voice-design-1.7B',
-  },
-  {
-    value: 'chatterbox_turbo',
-    label: 'Chatterbox Turbo',
-    engine: 'chatterbox_turbo',
-    modelName: 'chatterbox-turbo',
-  },
-  { value: 'kokoro', label: 'Kokoro 82M', engine: 'kokoro', modelName: 'kokoro' },
-] as const;
 
 const ENGINE_DESCRIPTIONS: Record<string, string> = {
   get qwen() {
@@ -92,96 +63,37 @@ const LARGE_MODEL_VALUES = new Set<string>([
   'qwen_voice_design',
 ]);
 
-/** Engines that only support English and should force language to 'en' on select. */
-const ENGLISH_ONLY_ENGINES = new Set(['luxtts', 'chatterbox_turbo']);
-
-/** Engines that support cloned (reference audio) profiles. */
-const CLONING_ENGINES = new Set([
-  'qwen',
-  'luxtts',
-  'chatterbox',
-  'chatterbox_turbo',
-  'tada',
-  'omnivoice',
-]);
-
-/** Engines that synthesise a voice from a written description. */
-export const DESIGN_ENGINES = new Set(['qwen_voice_design']);
-
-function getAvailableOptions(selectedProfile?: VoiceProfileResponse | null) {
-  if (!selectedProfile) return ENGINE_OPTIONS;
-  return ENGINE_OPTIONS.filter((opt) => isProfileCompatibleWithEngine(selectedProfile, opt.engine));
+interface EngineOption {
+  value: string;
+  label: string;
+  engine: string;
+  modelName: string;
 }
 
-function getSelectValue(engine: string, modelSize?: string): string {
-  if (engine === 'qwen') return `qwen:${modelSize || '1.7B'}`;
-  if (engine === 'qwen_custom_voice') return `qwen_custom_voice:${modelSize || '1.7B'}`;
-  if (engine === 'tada') return `tada:${modelSize || '1B'}`;
-  return engine;
-}
-
-export function applyEngineSelection(form: UseFormReturn<GenerationFormValues>, value: string) {
-  if (value.startsWith('qwen_custom_voice:')) {
-    const [, modelSize] = value.split(':');
-    form.setValue('engine', 'qwen_custom_voice');
-    form.setValue('modelSize', modelSize as '1.7B' | '0.6B');
-    const currentLang = form.getValues('language');
-    const available = getLanguageOptionsForEngine('qwen_custom_voice');
-    if (!available.some((l) => l.value === currentLang)) {
-      form.setValue('language', available[0]?.value ?? 'en');
-    }
-  } else if (value.startsWith('qwen:')) {
-    const [, modelSize] = value.split(':');
-    form.setValue('engine', 'qwen');
-    form.setValue('modelSize', modelSize as '1.7B' | '0.6B');
-    // Validate language is supported by Qwen
-    const currentLang = form.getValues('language');
-    const available = getLanguageOptionsForEngine('qwen');
-    if (!available.some((l) => l.value === currentLang)) {
-      form.setValue('language', available[0]?.value ?? 'en');
-    }
-  } else if (value.startsWith('tada:')) {
-    const [, modelSize] = value.split(':');
-    form.setValue('engine', 'tada');
-    form.setValue('modelSize', modelSize as '1B' | '3B');
-    // TADA 1B is English-only; 3B is multilingual
-    if (modelSize === '1B') {
-      form.setValue('language', 'en');
-    } else {
-      const currentLang = form.getValues('language');
-      const available = getLanguageOptionsForEngine('tada');
-      if (!available.some((l) => l.value === currentLang)) {
-        form.setValue('language', available[0]?.value ?? 'en');
-      }
-    }
-  } else {
-    form.setValue('engine', value as GenerationFormValues['engine']);
-    form.setValue('modelSize', undefined as unknown as '1.7B' | '0.6B');
-    if (ENGLISH_ONLY_ENGINES.has(value)) {
-      form.setValue('language', 'en');
-    } else {
-      // If current language isn't supported by the new engine, reset to first available
-      const currentLang = form.getValues('language');
-      const available = getLanguageOptionsForEngine(value);
-      if (!available.some((l) => l.value === currentLang)) {
-        form.setValue('language', available[0]?.value ?? 'en');
-      }
-    }
-  }
+/** The engines of backend/engines and the added models are not in ENGINE_OPTIONS: they come with the models' status. */
+function getAvailableOptions(added: ModelStatus[], selectedProfile?: VoiceProfileResponse | null) {
+  const options: EngineOption[] = [
+    ...ENGINE_OPTIONS,
+    ...added.map(({ model_name: name, display_name: label }) => ({
+      value: name,
+      label,
+      engine: name,
+      modelName: name,
+    })),
+  ];
+  if (!selectedProfile) return options;
+  return options.filter((opt) => isProfileCompatibleWithEngine(selectedProfile, opt.engine));
 }
 
 interface EngineModelSelectorProps {
-  form: UseFormReturn<GenerationFormValues>;
   compact?: boolean;
   selectedProfile?: VoiceProfileResponse | null;
 }
 
-export function EngineModelSelector({ form, compact, selectedProfile }: EngineModelSelectorProps) {
+export function EngineModelSelector({ compact, selectedProfile }: EngineModelSelectorProps) {
   const { t } = useTranslation();
-  const engine = form.watch('engine') || 'qwen';
-  const modelSize = form.watch('modelSize');
-  const selectValue = getSelectValue(engine, modelSize);
-  const availableOptions = getAvailableOptions(selectedProfile);
+  const { engine, size } = useSpeechModel();
+  const selectValue = size ? `${engine}:${size}` : engine;
   const unavailableEngines = useUnavailableEngines();
   const { data: modelStatus } = useQuery({
     queryKey: ['modelStatus'],
@@ -191,45 +103,28 @@ export function EngineModelSelector({ form, compact, selectedProfile }: EngineMo
     () => new Map<string, ModelStatus>((modelStatus?.models ?? []).map((m) => [m.model_name, m])),
     [modelStatus],
   );
-  const selectableOptions = availableOptions.filter((opt) => !unavailableEngines.has(opt.engine));
+  const availableOptions = getAvailableOptions(
+    (modelStatus?.models ?? []).filter((m) => m.added),
+    selectedProfile,
+  );
   const smallGpuVramMb = useSmallGpuVramMb();
-  const chosenModelSize = useUIStore((state) => state.selectedModelSize);
-  const setChosenModelSize = useUIStore((state) => state.setSelectedModelSize);
-
-  // On a small GPU, keep Qwen on 0.6B unless the user picked 1.7B this session.
-  useEffect(() => {
-    if (smallGpuVramMb === null || chosenModelSize === '1.7B') return;
-    if (
-      (engine === 'qwen' || engine === 'qwen_custom_voice') &&
-      (!modelSize || modelSize === '1.7B')
-    ) {
-      form.setValue('modelSize', '0.6B');
-    }
-  }, [smallGpuVramMb, chosenModelSize, engine, modelSize, form]);
+  const voiceId = useUIStore((state) => state.selectedProfileId);
+  const pickModel = useUIStore((state) => state.pickModel);
 
   function handleSelect(value: string) {
-    applyEngineSelection(form, value);
-    const [, size] = value.split(':');
-    if (size === '1.7B' || size === '0.6B') setChosenModelSize(size);
+    const [engine, size] = value.split(':');
+    pickModel({ voiceId, engine: engine as Engine, size: size as ModelSize | undefined });
   }
-
-  const currentEngineAvailable = selectableOptions.some((opt) => opt.value === selectValue);
-
-  useEffect(() => {
-    if (!currentEngineAvailable && selectableOptions.length > 0) {
-      applyEngineSelection(form, selectableOptions[0].value);
-    }
-  }, [selectableOptions, currentEngineAvailable, form]);
 
   const itemClass = compact ? 'text-xs text-muted-foreground' : undefined;
   const triggerClass = compact
-    ? 'h-8 text-xs bg-card border-border rounded-full hover:bg-background/50 transition-all'
+    ? 'h-8 text-xs bg-card border-border rounded-md hover:bg-background/50 transition-all'
     : undefined;
 
   return (
     <Select value={selectValue} onValueChange={handleSelect}>
       <FormControl>
-        <SelectTrigger className={cn(triggerClass, '[&_[data-vram-hint]]:hidden')}>
+        <SelectTrigger aria-label={t('gameLines.model')} className={cn(triggerClass, '[&_[data-vram-hint]]:hidden')}>
           <SelectValue />
         </SelectTrigger>
       </FormControl>
@@ -246,19 +141,30 @@ export function EngineModelSelector({ form, compact, selectedProfile }: EngineMo
               value={opt.value}
               className={itemClass}
               disabled={unavailableReason !== undefined}
+              // Picking the model already shown keeps it too: the list says nothing about it by itself
+              onPointerUp={(e) =>
+                e.pointerType === 'mouse' && !e.defaultPrevented && handleSelect(opt.value)
+              }
+              onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && handleSelect(opt.value)}
             >
               <span className="inline-flex items-center gap-1.5">
                 {opt.label}
-                <ModelLicenceBadge
-                  licence={modelsByName.get(opt.modelName)?.licence}
-                  commercialUse={modelsByName.get(opt.modelName)?.commercial_use}
-                />
+                {!!modelsByName.get(opt.modelName)?.added &&
+                  modelsByName.get(opt.modelName)?.added?.source !== 'app' && (
+                    <span className="text-xs text-muted-foreground">{t('models.add.badge')}</span>
+                  )}
+                <span data-licence>
+                  <ModelLicenceBadge
+                    licence={modelsByName.get(opt.modelName)?.licence}
+                    commercialUse={modelsByName.get(opt.modelName)?.commercial_use}
+                  />
+                </span>
               </span>
               {unavailableReason && (
                 <span className="block text-xs text-muted-foreground">{unavailableReason}</span>
               )}
               {vramHint && (
-                <span data-vram-hint className="block text-xs text-amber-600 dark:text-amber-400">
+                <span data-vram-hint className="block text-xs text-foreground ">
                   {vramHint}
                 </span>
               )}
@@ -270,22 +176,21 @@ export function EngineModelSelector({ form, compact, selectedProfile }: EngineMo
   );
 }
 
+/** Says that the size advised is not on this computer, and which one speaks in its place. */
+export function ModelInstead({ model, className }: { model: SpeechModel; className?: string }) {
+  const { t } = useTranslation();
+  if (!model.insteadOf) return null;
+  return (
+    <p className={cn('whitespace-normal text-xs text-muted-foreground', className)}>
+      {t('studio.instead', {
+        model: modelLabel(model.engine, model.size),
+        advised: modelLabel(model.engine, model.insteadOf),
+      })}
+    </p>
+  );
+}
+
 /** Returns a human-readable description for the currently selected engine. */
 export function getEngineDescription(engine: string): string {
   return ENGINE_DESCRIPTIONS[engine] ?? '';
-}
-
-/**
- * Check if a profile is compatible with the currently selected engine.
- * Useful for UI hints.
- */
-export function isProfileCompatibleWithEngine(
-  profile: VoiceProfileResponse,
-  engine: string,
-): boolean {
-  const voiceType = profile.voice_type || 'cloned';
-  if (voiceType === 'preset') return profile.preset_engine === engine;
-  if (voiceType === 'cloned') return CLONING_ENGINES.has(engine);
-  if (voiceType === 'designed') return DESIGN_ENGINES.has(engine);
-  return true;
 }

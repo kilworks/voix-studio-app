@@ -81,19 +81,6 @@ export function StoryContent() {
     );
   }, [historyData, story, searchQuery]);
 
-  // Get track editor height from store for dynamic padding
-  const trackEditorHeight = useStoryStore((state) => state.trackEditorHeight);
-
-  // Track editor is shown when story has items
-  const hasBottomBar = story && story.items.length > 0;
-
-  // Clear the floating generate box (always visible on this route) and the
-  // track editor bar when it's showing.
-  const FLOATING_BOX_CLEARANCE = 140;
-  const bottomPadding = hasBottomBar
-    ? trackEditorHeight + FLOATING_BOX_CLEARANCE
-    : FLOATING_BOX_CLEARANCE;
-
   // Drag and drop sensors
   const sensors = useSensors(
     useSensor(PointerSensor, {
@@ -372,14 +359,16 @@ export function StoryContent() {
       <div className="absolute top-0 left-0 right-0 h-20 bg-gradient-to-b from-background to-transparent z-10 pointer-events-none" />
 
       {/* Header */}
-      <div className="absolute top-0 left-0 right-0 z-20 flex items-center justify-between px-1">
-        <div>
-          <h2 className="text-2xl font-bold">{story.name}</h2>
+      <div className="absolute top-0 left-0 right-0 z-20 flex items-center justify-between gap-3 pl-1 pr-3">
+        <div className="min-w-0">
+          <h2 className="font-display text-lg min-[1000px]:text-2xl text-white truncate" title={story.name}>
+            {story.name}
+          </h2>
           {story.description && (
-            <p className="text-sm text-muted-foreground mt-1">{story.description}</p>
+            <p className="text-sm text-muted-foreground mt-1 truncate" title={story.description}>{story.description}</p>
           )}
         </div>
-        <div className="flex gap-2 items-center">
+        <div className="flex shrink-0 gap-2 items-center">
           <AnimatePresence>
             {pendingCount > 0 && (
               <motion.div
@@ -407,7 +396,7 @@ export function StoryContent() {
           <Popover open={isAddOpen} onOpenChange={setIsAddOpen}>
             <PopoverTrigger asChild>
               <Button variant="outline" size="sm">
-                <Plus className="mr-2 h-4 w-4" />
+                <Plus className="mr-2 h-4 w-4 max-[999px]:hidden" />
                 {t('storyContent.add')}
               </Button>
             </PopoverTrigger>
@@ -459,7 +448,7 @@ export function StoryContent() {
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button variant="outline" size="sm" disabled={exportAudio.isPending}>
-                  <Download className="mr-2 h-4 w-4" />
+                  <Download className="mr-2 h-4 w-4 max-[999px]:hidden" />
                   {t('storyContent.exportAudio')}
                   <ChevronDown className="ml-1 h-3.5 w-3.5 opacity-70" />
                 </Button>
@@ -491,7 +480,6 @@ export function StoryContent() {
       <div
         ref={scrollRef}
         className="flex-1 min-h-0 overflow-y-auto space-y-3 pt-16 scroll-pt-16 relative z-0"
-        style={{ paddingBottom: bottomPadding > 0 ? `${bottomPadding}px` : undefined }}
       >
         {sortedItems.length === 0 ? (
           <div className="text-center py-12 px-5 border-2 border-dashed border-muted rounded-md text-muted-foreground">

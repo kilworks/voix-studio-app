@@ -2,6 +2,8 @@
 
 import sys
 
+import pytest
+
 # Upstream tests of behaviour this copy changed on purpose. They are skipped with the reason, so that any
 # other red test is a real one.
 CHANGED_ON_PURPOSE = {
@@ -67,10 +69,15 @@ FAIL_ON_PLAIN_WINDOWS = {
 }
 
 
+@pytest.fixture(autouse=True)
+def nothing_is_downloaded(request, monkeypatch):
+    """A test that loads a model never fetches the real files (test_download_lock.py has its own hub on this computer)."""
+    if request.path.name != "test_download_lock.py":
+        monkeypatch.setattr("backend.backends.base.fetch_files", lambda *_args: None)
+
+
 def pytest_collection_modifyitems(config, items):
     from pathlib import Path
-
-    import pytest
 
     # these two read the PyInstaller spec, which a build generates (not in the repository)
     no_spec = not (Path(__file__).resolve().parent.parent / "voix-studio-server.spec").exists()

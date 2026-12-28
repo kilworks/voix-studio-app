@@ -173,7 +173,7 @@ export function MCPPage() {
                       {' · '}
                       {b.last_seen_at ? (
                         <span title={t('settings.mcp.bindings.lastSeenTitle', { when: b.last_seen_at })}>
-                          <Plug className="inline h-3 w-3 text-emerald-500" />{' '}
+                          <Plug className="inline h-3 w-3 text-foreground" />{' '}
                           {t('settings.mcp.bindings.lastSeen', { when: formatDate(b.last_seen_at) })}
                         </span>
                       ) : (
@@ -267,13 +267,13 @@ export function MCPPage() {
 
       <aside className="hidden lg:block w-[280px] shrink-0 space-y-6 sticky top-0">
         <div className="space-y-2">
-          <h3 className="text-sm font-semibold">{t('settings.mcp.sidebar.aboutTitle')}</h3>
+          <h3 className="text-xs font-extrabold uppercase tracking-widest text-accent">{t('settings.mcp.sidebar.aboutTitle')}</h3>
           <p className="text-sm text-muted-foreground leading-relaxed">
             {t('settings.mcp.sidebar.aboutBody')}
           </p>
         </div>
         <div className="space-y-2">
-          <h3 className="text-sm font-semibold">{t('settings.mcp.sidebar.toolsTitle')}</h3>
+          <h3 className="text-xs font-extrabold uppercase tracking-widest text-accent">{t('settings.mcp.sidebar.toolsTitle')}</h3>
           <ul className="text-sm text-muted-foreground space-y-1.5 leading-relaxed">
             <li>
               <code className="text-accent">voicebox_speak</code>

@@ -1,9 +1,7 @@
 import { Link, Outlet, useMatchRoute } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
-import { BOTTOM_SAFE_AREA_PADDING } from '@/lib/constants/ui';
 import { cn } from '@/lib/utils/cn';
 import { usePlatform } from '@/platform/PlatformContext';
-import { usePlayerStore } from '@/stores/playerStore';
 
 interface SettingsTab {
   labelKey?: string;
@@ -33,7 +31,6 @@ const tabs: SettingsTab[] = [
 export function SettingsLayout() {
   const { t } = useTranslation();
   const platform = usePlatform();
-  const isPlayerVisible = !!usePlayerStore((state) => state.audioUrl);
   const matchRoute = useMatchRoute();
 
   return (
@@ -52,9 +49,9 @@ export function SettingsLayout() {
               key={tab.path}
               to={tab.path}
               className={cn(
-                'px-4 py-2 text-sm font-medium transition-colors border-b-2 -mb-px',
+                'px-4 py-2 text-xs font-extrabold uppercase tracking-wide transition-colors border-b-2 -mb-px',
                 isActive
-                  ? 'border-accent text-foreground'
+                  ? 'border-accent text-accent'
                   : 'border-transparent text-muted-foreground hover:text-foreground hover:border-muted-foreground/30',
               )}
             >
@@ -67,7 +64,6 @@ export function SettingsLayout() {
       <div
         className={cn(
           'flex-1 overflow-y-auto pt-6 pb-6 px-2 -mx-2',
-          isPlayerVisible && BOTTOM_SAFE_AREA_PADDING,
         )}
       >
         <Outlet />

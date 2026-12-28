@@ -14,7 +14,7 @@ const MemoizedWaveform = memo(function MemoizedWaveform({
 }) {
   return (
     <div className="absolute inset-0 pointer-events-none flex items-center justify-center opacity-30">
-      <Visualizer audio={audioStream} autoStart strokeColor="#b39a3d">
+      <Visualizer audio={audioStream} autoStart strokeColor="hsl(var(--sound))">
         {({ canvasRef }) => (
           <canvas ref={canvasRef} width={500} height={150} className="w-full h-full" />
         )}

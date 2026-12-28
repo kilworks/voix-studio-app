@@ -76,7 +76,7 @@ async def test_kokoro_backend_generate_applies_trimming(monkeypatch):
 
     monkeypatch.setattr(backend, "_get_pipeline", lambda lang: FakePipeline())
 
-    audio, sample_rate = await backend.generate("Read it back to me.", voice_prompt={})
+    audio, sample_rate = await backend.generate("Read it back to me.", voice_prompt={"preset_voice_id": "af_heart"})
 
     assert sample_rate == sr
     # Two segments of (1s speech + 1s silence) = 4.0s raw. Only the trailing

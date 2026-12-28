@@ -16,27 +16,32 @@
     },
     "actions": {
       "download": "Download",
-      "retry": "Retry",
-      "chooseAnother": "Choose another"
+      "retry": "Retry"
     },
     "banner": {
-      "downloading": "{{capability}}: downloading {{model}}…"
+      "downloading": "{{capability}}: downloading {{model}}…",
+      "waiting": "{{capability}}: {{model}} starts after the download already running"
     },
     "status": {
       "title": "Engine status",
       "allReady": "Everything is ready",
-      "needsAttention": "Something needs attention"
+      "needsAttention": "Something needs attention",
+      "optional": "optional",
+      "ready": "Ready",
+      "notReady": "Not ready",
+      "stopped": "Stopped"
     },
     "serverDown": {
       "portTaken": "Another program is using port 17831, which Voix Studio needs. Close that program (or restart the computer), then press Retry.",
-      "title": "The Voix Studio engine isn't running.",
-      "openLogs": "Open logs"
+      "title": "The voice engine stopped.",
+      "openLogs": "Open logs",
+      "start": "Start it again"
     },
     "dictate": {
       "needsSetup": "Dictation needs setup. Follow the checklist on this page."
     },
     "reason": {
-      "not_downloaded": "{{capability}} is not ready: {{model}} is not downloaded ({{size}} GB).",
+      "not_downloaded": "{{capability}} is not ready: {{model}} is not downloaded{{size}}.",
       "needs_setup": "{{capability}} needs to be set up.",
       "loading": "{{capability}} is loading.",
       "error": "{{capability}} failed. Try again.",
@@ -44,6 +49,7 @@
     }
   },
   "common": {
+    "back": "Back",
     "cancel": "Cancel",
     "save": "Save",
     "delete": "Delete",
@@ -56,7 +62,7 @@
     "unknownError": "Unknown error"
   },
   "nav": {
-    "generate": "Generate",
+    "generate": "Speak",
     "stories": "Stories",
     "captures": "Captures",
     "voices": "Voices",
@@ -65,7 +71,9 @@
     "models": "Models",
     "settings": "Settings",
     "updateBadge": "Update",
-    "lines": "Lines"
+    "lines": "Game lines",
+    "label": "Main menu",
+    "more": "More"
   },
   "captures": {
     "title": "Captures",
@@ -118,7 +126,7 @@
       "holdToRecord": "Hold to record",
       "toggleHandsFree": "Toggle hands-free",
       "pressShortcut": "Press the shortcut anywhere on your machine to start your first capture.",
-      "turnOnShortcut": "Turn on the global shortcut to dictate from anywhere — or click Dictate above for an in-app capture.",
+      "turnOnShortcut": "Turn on the global shortcut to dictate from anywhere, or click Dictate above for an in-app capture.",
       "openSettings": "Open Captures settings"
     },
     "deleteDialog": {
@@ -214,7 +222,8 @@
     "title": "Voices",
     "loading": "Loading voices…",
     "searchPlaceholder": "Search voices…",
-    "newVoice": "New Voice",
+    "newVoice": "Add a voice",
+    "fromClips": "From clips",
     "avatarAlt": "{{name}} avatar",
     "selectChannels": "Select channels…",
     "channelDefaultLabel": "{{name}} (Default)",
@@ -222,14 +231,13 @@
       "name": "Name",
       "language": "Language",
       "generations": "Generations",
-      "samples": "Samples",
+      "samples": "Recordings",
       "effects": "Effects",
       "channels": "Channels"
     }
   },
   "voiceInspector": {
     "loading": "Loading…",
-    "defaultEffectsHint": "Applied automatically to new generations with this voice.",
     "fields": {
       "description": "Description"
     },
@@ -237,7 +245,8 @@
       "invalidImageFormat": "Please select PNG, JPG, or WebP",
       "avatarUpdated": "Avatar updated",
       "savedDescription": "\"{{name}}\" saved."
-    }
+    },
+    "speak": "Speak with this voice"
   },
   "audioChannels": {
     "title": "Audio Channels",
@@ -280,15 +289,15 @@
     }
   },
   "profileForm": {
-    "createTitle": "Create Voice",
+    "createTitle": "Add a voice",
     "editTitle": "Edit Voice",
-    "createDescription": "Create a new voice profile from an audio sample or a built-in voice.",
+    "createDescription": "A clean recording of 10 to 30 seconds, one person, no music.",
     "editDescription": "Update your voice profile details and manage samples.",
     "draftRestored": "Draft restored",
     "discard": "Discard",
     "source": {
-      "clone": "Clone from audio",
-      "builtin": "Built-in voice",
+      "clone": "Copy a real voice",
+      "builtin": "Ready-made voice",
       "design": "Describe a voice"
     },
     "builtin": {
@@ -304,43 +313,45 @@
       "note": "This profile uses a described voice. Editing the description changes how new generations sound."
     },
     "sampleTabs": {
-      "upload": "Upload",
-      "record": "Record",
+      "upload": "From a file",
+      "record": "Record now",
       "system": "System Audio"
     },
     "fields": {
       "engine": "Engine",
       "voice": "Voice",
       "name": "Name",
-      "namePlaceholder": "My Voice",
-      "descriptionLabel": "Description (Optional)",
+      "namePlaceholder": "For example Harbour Keeper",
+      "descriptionLabel": "Description",
       "descriptionPlaceholder": "Describe this voice…",
       "language": "Language",
-      "referenceText": "Reference Text",
+      "referenceText": "Words said in the recording",
       "designPrompt": "Voice Description",
-      "referenceTextPlaceholder": "Enter the exact text spoken in the audio…",
+      "referenceTextPlaceholder": "Word for word. Once a file is chosen, a Transcribe button appears here and can write them.",
       "defaultEngine": "Default Engine",
       "noPreference": "No preference",
       "defaultEngineHint": "Auto-selects this engine when the profile is chosen.",
-      "defaultEffects": "Default Effects",
-      "defaultEffectsHint": "Effects applied automatically to all new generations with this voice.",
+      "defaultEffects": "Voice effects",
+      "defaultEffectsHint": "Used for every new sound of this voice.",
       "personalityLabel": "Personality",
       "personalityPlaceholder": "e.g. \"a grumpy pirate who only speaks in nautical metaphors\"",
-      "personalityHint": "Who this voice is and how they talk. Drives the Compose button and the in-character rewrite toggle on the generate page. Leave blank to hide both."
+      "personalityHint": "How this character talks. Used when a text is written for it."
     },
     "avatar": {
-      "alt": "Avatar preview"
+      "alt": "Avatar preview",
+      "choose": "Choose a picture",
+      "remove": "Remove the picture"
     },
     "actions": {
       "saving": "Saving…",
-      "saveChanges": "Save Changes",
-      "createProfile": "Create Profile"
+      "saveChanges": "Save",
+      "createProfile": "Add the voice"
     },
     "validation": {
-      "nameRequired": "Name is required",
-      "referenceRequired": "Reference text is required when adding a sample",
-      "sampleRequired": "Audio sample is required",
-      "referenceTextRequired": "Reference text is required",
+      "nameRequired": "Give the voice a name",
+      "referenceRequired": "Write the words said in the recording",
+      "sampleRequired": "Choose a recording",
+      "referenceTextRequired": "Write the words said in the recording",
       "audioTooLong": "Audio is too long ({{duration}} s). Maximum duration is {{max}} s.",
       "audioFailed": "Failed to validate audio file. Please try a different file."
     },
@@ -372,33 +383,41 @@
       "noVoiceSelectedDescription": "Please select a built-in voice.",
       "noDesignPrompt": "No description given",
       "noDesignPromptDescription": "Please describe the voice you want.",
-      "profileCreated": "Profile created",
-      "profileCreatedBuiltin": "\"{{name}}\" has been created with a built-in voice.",
-      "profileCreatedDesigned": "\"{{name}}\" has been created from a voice description.",
-      "profileCreatedSample": "\"{{name}}\" has been created with a sample.",
-      "sampleRequired": "Audio sample required",
-      "sampleRequiredDescription": "Please provide an audio sample to create the voice profile.",
-      "referenceTextRequired": "Reference text required",
-      "referenceTextRequiredDescription": "Please provide the reference text for the audio sample.",
+      "profileCreated": "Voice added",
+      "profileCreatedBuiltin": "\"{{name}}\" is ready to speak.",
+      "profileCreatedDesigned": "\"{{name}}\" is ready to speak.",
+      "profileCreatedSample": "\"{{name}}\" is ready to speak.",
+      "sampleRequired": "The recording is missing",
+      "sampleRequiredDescription": "Choose or record 10 to 30 seconds of the voice.",
+      "referenceTextRequired": "The words are missing",
+      "referenceTextRequiredDescription": "Write the words said in the recording, or press Transcribe.",
       "invalidAudio": "Invalid audio file",
       "invalidAudioDescription": "Audio duration is {{duration}} s, but maximum is {{max}} s.",
-      "validationError": "Validation error",
+      "validationError": "Something is missing",
       "rollbackFailed": "Rollback failed",
       "rollbackFailedDescription": "Created profile could not be removed after sample upload failure.",
       "profileRolledBack": "The profile was rolled back.",
-      "sampleFailed": "Failed to add sample",
+      "sampleFailed": "The recording could not be added",
       "sampleFailedDescription": "Failed to add sample.",
       "sampleFailedRolledBack": "Failed to add sample. The profile was rolled back.",
-      "saveFailed": "Failed to save profile"
+      "saveFailed": "The voice could not be saved"
     },
     "consent": "The person whose voice is copied said yes",
-    "consentRequired": "Tick the consent box to clone a voice",
-    "severalSpeakers": "Several people seem to be talking in this recording. Keep a part with one person only."
+    "consentRequired": "Tick that the person said yes",
+    "severalSpeakers": "Several people seem to be talking in this recording. Keep a part with one person only.",
+    "more": "More options",
+    "needed": {
+      "label": "Still needed: {{list}}.",
+      "file": "a recording",
+      "text": "the words said in it",
+      "name": "a name",
+      "consent": "the yes of the person"
+    }
   },
   "audioSample": {
-    "chooseFile": "Choose File",
+    "chooseFile": "Choose a file",
     "uploadHint": "Click to choose a file or drag and drop. Maximum duration: 30 seconds.",
-    "fileUploaded": "File uploaded",
+    "fileUploaded": "Recording chosen",
     "fileLabel": "File: {{name}}",
     "play": "Play",
     "pause": "Pause",
@@ -428,8 +447,8 @@
     "saving": "Saving…",
     "editTranscription": "Edit transcription",
     "deleteSample": "Delete sample",
-    "addSample": "Add Sample",
-    "note": "Note: A single 30-second sample is the sweet spot. Quality may decrease with multiple samples. In a future update samples might be interchangeable and tagged for varying styles of the same voice.",
+    "addSample": "Add a recording",
+    "note": "One clean recording of 30 seconds is best. More of them can make the voice worse.",
     "deleteDialog": {
       "title": "Delete Sample",
       "description": "Are you sure you want to delete this audio sample? This action cannot be undone.",
@@ -776,7 +795,8 @@
   },
   "generation": {
     "modelPicker": {
-      "vramHint": "Needs about 6 GB of GPU memory; this GPU has {{gb}} GB"
+      "vramHint": "Needs about 6 GB of GPU memory; this GPU has {{gb}} GB",
+      "largeModel": "This model can fill the {{gb}} GB of memory of this PC and slow down everything else. A 0.6B model needs much less. To use this one, first close what you do not need."
     },
     "placeholder": {
       "storyWithEffects": "Generate speech for \"{{name}}\"… (type / for effects)",
@@ -795,8 +815,8 @@
       "show": "Show delivery instructions",
       "hide": "Hide delivery instructions",
       "tooltip": "Delivery instructions (tone, emotion, pace)",
-      "placeholder": "Delivery instructions — e.g. Speak slowly with warmth, Authoritative and clear…",
-      "placeholderOmnivoice": "Voice attributes, comma-separated — e.g. female, low pitch, british accent (fixed vocabulary: gender, age, pitch, whisper, accent)"
+      "placeholder": "Delivery instructions, e.g. Speak slowly with warmth, Authoritative and clear…",
+      "placeholderOmnivoice": "Voice attributes, comma-separated, e.g. female, low pitch, british accent (fixed vocabulary: gender, age, pitch, whisper, accent)"
     },
     "voiceSelector": {
       "placeholder": "Select a voice…"
@@ -852,26 +872,10 @@
       "label": "Language",
       "description": "Choose the display language for Voix Studio."
     },
-    "theme": {
-      "label": "Theme",
-      "description": "Match your system, or pick a fixed light or dark appearance.",
-      "options": {
-        "system": "System",
-        "light": "Light",
-        "dark": "Dark"
-      }
-    },
     "general": {
-      "docs": {
-        "title": "Read the Docs"
-      },
-      "discord": {
-        "title": "Join the Discord",
-        "subtitle": "Get help & share voices"
-      },
       "serverUrl": {
         "title": "Server URL",
-        "description": "The address of your voicebox backend server.",
+        "description": "Where the voice engine of this app answers. Leave it as it is on this computer.",
         "invalidUrl": "Please enter a valid URL",
         "updatedTitle": "Server URL updated",
         "updatedDescription": "Connected to {{url}}"
@@ -936,15 +940,15 @@
         }
       },
       "runSetup": {
-        "title": "First-run setup",
-        "description": "Check this computer, pick a starter voice and hear it again.",
-        "action": "Run setup again"
+        "title": "First steps",
+        "description": "The guided start again: get ready, choose a voice, make a sound.",
+        "action": "Show me again"
       },
       "report": {
-        "title": "Error report",
-        "description": "Saves a text file you can send yourself: what broke and on which PC. No typed text, no audio, no user name.",
-        "action": "Prepare the report"
-      }
+        "title": "Something does not work?",
+        "description": "Shows what broke on this PC, without your texts, your voices or your name. Give it to your AI assistant: it finds the cause and helps you repair it. Nothing is sent by itself."
+      },
+      "advanced": "Advanced"
     },
     "generation": {
       "title": "Generation",
@@ -983,11 +987,11 @@
         },
         "engines": {
           "title": "Seven engines, 23 languages.",
-          "body": "Pick the tradeoff that fits — quality, speed, or multilingual coverage."
+          "body": "Pick the tradeoff that fits, quality, speed, or multilingual coverage."
         },
         "agentReady": {
           "title": "Agent-ready.",
-          "body": "REST API with per-profile control — give any AI a voice you've cloned."
+          "body": "REST API with per-profile control, give any AI a voice you've cloned."
         }
       }
     },
@@ -1074,9 +1078,9 @@
         "model": {
           "title": "Refinement model",
           "description": "Larger models are slower but handle subtle self-corrections and technical vocabulary better.",
-          "size06": "Qwen3 · 0.6B · 400 MB · {{tail}}",
-          "size17": "Qwen3 · 1.7B · 1.1 GB · {{tail}}",
-          "size40": "Qwen3 · 4B · 2.5 GB · {{tail}}",
+          "size06": "Qwen3 · 0.6B · {{tail}}",
+          "size17": "Qwen3 · 1.7B · {{tail}}",
+          "size40": "Qwen3 · 4B · {{tail}}",
           "tail": {
             "veryFast": "Very fast",
             "fast": "Fast",
@@ -1097,7 +1101,7 @@
         },
         "customEndpoint": {
           "title": "Custom LLM endpoint (advanced)",
-          "description": "Delegate refinement and personality rewrites to any OpenAI-compatible server — llama.cpp, vLLM, LM Studio, LocalAI, Ollama's shim, or the OpenAI API itself. Leave blank to use the built-in Qwen3.",
+          "description": "Delegate refinement and personality rewrites to any OpenAI-compatible server, llama.cpp, vLLM, LM Studio, LocalAI, Ollama's shim, or the OpenAI API itself. Leave blank to use the built-in Qwen3.",
           "endpointLabel": "Endpoint URL",
           "endpointPlaceholder": "http://localhost:8090/v1",
           "modelLabel": "Model name",
@@ -1171,7 +1175,7 @@
         "description": "Voix Studio exposes a local MCP server whenever the app is open. Paste one of these snippets into your agent's MCP config.",
         "http": {
           "title": "HTTP (recommended)",
-          "description": "For clients that speak HTTP MCP — Claude Code, Cursor, Windsurf, VS Code."
+          "description": "For clients that speak HTTP MCP, Claude Code, Cursor, Windsurf, VS Code."
         },
         "claudeCode": {
           "title": "Claude Code one-liner",
@@ -1188,7 +1192,7 @@
         "title": "Default voice",
         "description": "Used when an agent calls voicebox_speak without a specific profile and has no per-client binding.",
         "label": "Default playback voice",
-        "labelHint": "Shared with the Captures-tab 'Play as voice' dropdown — one default voice for passive playback.",
+        "labelHint": "Shared with the Captures-tab 'Play as voice' dropdown, one default voice for passive playback.",
         "none": "(none)"
       },
       "bindings": {
@@ -1209,7 +1213,7 @@
       },
       "sidebar": {
         "aboutTitle": "About MCP",
-        "aboutBody": "Model Context Protocol lets your AI coding agent — Claude Code, Cursor, Windsurf — call Voix Studio tools. Speak in a cloned voice, transcribe audio, browse captures.",
+        "aboutBody": "Model Context Protocol lets your AI coding agent, Claude Code, Cursor, Windsurf, call Voix Studio tools. Speak in a cloned voice, transcribe audio, browse captures.",
         "toolsTitle": "Available tools",
         "tools": {
           "speak": "Speak text in a voice profile.",
@@ -1275,7 +1279,7 @@
         "deleteCuda": "Failed to delete CUDA backend",
         "deleteRocm": "Failed to delete ROCm backend"
       },
-      "footer": "Voix Studio automatically detects and uses the best available GPU on your system. On Apple Silicon Macs, the MLX backend runs natively on the Neural Engine and GPU via Metal Performance Shaders (MPS), with no additional setup required. On Windows and Linux, you can download optional CUDA (NVIDIA) or ROCm (AMD) backends for hardware-accelerated inference. Intel XPU and DirectML are also supported where available through PyTorch. When no GPU is detected, Voix Studio falls back to CPU — all engines still work, just slower.",
+      "footer": "Voix Studio automatically detects and uses the best available GPU on your system. On Apple Silicon Macs, the MLX backend runs natively on the Neural Engine and GPU via Metal Performance Shaders (MPS), with no additional setup required. On Windows and Linux, you can download optional CUDA (NVIDIA) or ROCm (AMD) backends for hardware-accelerated inference. Intel XPU and DirectML are also supported where available through PyTorch. When no GPU is detected, Voix Studio falls back to CPU, all engines still work, just slower.",
       "rocm": {
         "title": "AMD ROCm Backend",
         "activeTitle": "ROCm Backend Active",
@@ -1315,7 +1319,7 @@
       "showMore": "Show more"
     },
     "about": {
-      "tagline": "The open-source voice synthesis studio. Clone voices, generate speech, apply effects, and build voice-powered apps — all running locally on your machine.",
+      "tagline": "The open-source voice synthesis studio. Clone voices, generate speech, apply effects, and build voice-powered apps, all running locally on your machine.",
       "createdBy": "Created by",
       "licenseNotice": "Source code: MIT. Installers and server binaries bundle GPL-3.0 components and are distributed under GPL-3.0.",
       "legal": {
@@ -1333,13 +1337,112 @@
   },
   "models": {
     "title": "Models",
-    "subtitle": "Download and manage AI models for voice generation and transcription",
+    "subtitle": "The programs that make the voices. They stay on this computer.",
+    "subtitleServer": "The programs that make the voices. A voice server you added is not on this computer: what it speaks is sent to it.",
+    "leaves": {
+      "copy": "This model is not on this PC: the text and the recording of the voice are sent to {{address}}.",
+      "voices": "This model is not on this PC: the text is sent to {{address}}."
+    },
     "defaultName": "Model",
     "unknownSize": "Unknown size",
     "sections": {
       "voiceGeneration": "Voice Generation",
       "transcription": "Transcription",
-      "languageModels": "Language Models"
+      "languageModels": "Language Models",
+      "otherVoices": "Other ways to make a voice",
+      "added": "Added by you"
+    },
+    "add": {
+      "button": "Add a model",
+      "removeButton": "Remove from the list",
+      "badge": "added",
+      "hint": "Use another voice model. Nothing is downloaded before you have seen what it is.",
+      "checkHint": "This is what its own files and card say.",
+      "checkHintServer": "This is what you typed. The server has not been contacted yet.",
+      "look": "Check this model",
+      "confirm": "Add this model",
+      "confirmDownload": "Add and download",
+      "added": "{{name}} added",
+      "downloading": "{{name}} added, the download has started",
+      "notTested": "Not tested by us",
+      "families": "Accepted: Qwen3-TTS, Chatterbox, Chatterbox Multilingual, Chatterbox Turbo and Kokoro, fine-tuned versions included. Safetensors files only.",
+      "hub": {
+        "tab": "Hugging Face",
+        "label": "Address or name of the model",
+        "example": "author/model"
+      },
+      "folder": {
+        "tab": "Folder on this PC",
+        "label": "Folder of the model",
+        "example": "D:\\models\\my-model",
+        "choose": "Choose a folder",
+        "changed": "The files of this model changed or moved. Remove it from the list, then add it again.",
+        "kept": "The model stays where it is, and is never deleted by Voix Studio."
+      },
+      "server": {
+        "tab": "Voice server",
+        "label": "Address of the server",
+        "example": "http://127.0.0.1:8000",
+        "hint": "For any model you already run yourself, if its server has the OpenAI speech interface (/v1/audio/speech)."
+      },
+      "model": {
+        "label": "Name of the model, as the server knows it",
+        "example": "tts-1"
+      },
+      "voices": {
+        "label": "Its voices, separated by commas",
+        "example": "voice-1, voice-2"
+      },
+      "name": {
+        "label": "Name to show (optional)",
+        "example": "My voice server"
+      },
+      "copies": {
+        "label": "This server can copy a recorded voice",
+        "hint": "It must read ref_audio and ref_text. Voix Studio listens to a first sentence, and refuses if the voice is not the one of the recording."
+      },
+      "key": {
+        "label": "Key (only if the server asks for one)",
+        "example": "",
+        "hint": "Windows keeps it, encrypted for your account. Voix Studio never shows it again."
+      },
+      "guide": {
+        "title": "Another kind of model? Use a voice server",
+        "start": "Start the model in a program made for it, on this PC, that answers to /v1/audio/speech. Kokoro-FastAPI, LocalAI and vLLM-Omni do.",
+        "add": "Come back here, open « Voice server », and type its address, the name of the model and its voices.",
+        "voice": "Its sounds get the same watermark and the same notice as the others."
+      },
+      "leavesKey": "So will the key.",
+      "leavesOpen": "The address starts with http, not https: anyone on the way can read them.",
+      "leaves": "This server is not on this PC. The texts you type will be sent to {{address}}.",
+      "leavesCopy": "This server is not on this PC. The texts you type and the recordings of your voices will be sent to {{address}}.",
+      "leavesAccept": "I agree to send them to this server",
+      "remove": {
+        "hub": "Remove <strong>{{name}}</strong> from the list and delete the files Voix Studio downloaded?",
+        "folder": "Remove <strong>{{name}}</strong> from the list? Its folder and its files stay on this PC.",
+        "server": "Remove <strong>{{name}}</strong> from the list? The server itself is not touched."
+      },
+      "facts": {
+        "family": "Family",
+        "author": "Author",
+        "repo": "Repository",
+        "server": "Voice server",
+        "voice": "Voice",
+        "copy": "Copies a recorded voice.",
+        "design": "Makes a voice from a written description.",
+        "alsoVoices": "Also has its own: {{voices}}",
+        "moreVoices": "{{names}} and {{count}} more",
+        "languages": "Languages",
+        "notStated": "Not stated",
+        "size": "Size",
+        "address": "Address",
+        "key": "Key",
+        "keyKept": "Kept by Windows",
+        "folder": "Folder",
+        "licence": "Licence",
+        "nonCommercial": "Not for commercial use",
+        "checkLicence": "Check that it allows your use"
+      }
     },
     "status": {
       "loaded": "Loaded"
@@ -1421,7 +1524,12 @@
       "migrationFailed": "Migration failed",
       "migrationFailedGeneric": "Failed to migrate models",
       "migrationConnectionLost": "Lost connection during migration"
-    }
+    },
+    "ready": "Ready to speak with {{model}}. Nothing else is needed.",
+    "needed": "To copy a voice, one model is needed: Qwen TTS 1.7B, or 0.6B on a small computer.",
+    "optional": "Not needed: other voices, writing down recordings, help with texts",
+    "here": "{{size}}, on this computer",
+    "toDownload": "{{size}} to download"
   },
   "microphonePermission": {
     "title": "Microphone access is blocked",
@@ -1442,30 +1550,24 @@
   },
   "setup": {
     "title": "Set up Voix Studio",
-    "subtitle": "A few quick steps to your first voice. You can skip any of them.",
+    "subtitle": "Three steps to your first sound.",
     "stepOf": "Step {{current}} of {{total}}",
     "steps": {
-      "check": "Check",
-      "starter": "Starter voice",
-      "privacy": "Privacy",
-      "try": "Try it"
+      "get": "Get ready",
+      "voice": "Choose a voice",
+      "try": "Make it speak"
     },
     "actions": {
-      "skip": "Skip setup",
+      "skip": "Skip for now",
       "back": "Back",
       "continue": "Continue",
       "finish": "Open Voix Studio",
-      "recheck": "Re-check",
+      "recheck": "Check again",
       "download": "Download {{size}}",
-      "useVoice": "Use this voice",
       "cancel": "Cancel",
-      "retry": "Retry",
-      "changeFolder": "Change folder",
-      "openLogs": "Open logs"
+      "resume": "Continue the download"
     },
     "check": {
-      "title": "Checking this computer",
-      "description": "Voix Studio looks at your hardware to pick a voice engine that runs well here.",
       "running": "Checking…",
       "failed": "The check could not run: {{error}}",
       "probe": {
@@ -1476,11 +1578,11 @@
         "accelerator": "Accelerator",
         "network": "Model downloads"
       },
-      "ramLow": "{{value}} · under 8 GB, so we'll use a light engine",
+      "ramLow": "{{value}} · under 8 GB, so a light voice is advised",
       "cacheWritable": "Writable",
       "cacheNotWritable": "Can't write here: {{error}}",
       "diskLow": "{{value}} · tight for model downloads",
-      "cpuOnly": "Runs on CPU. Expect several seconds per sentence. We picked a light engine for you.",
+      "cpuOnly": "No card used. Expect several seconds per sentence.",
       "selfTestFailed": "GPU self-test failed, so Voix Studio uses the CPU. {{reason}}",
       "selfTestPending": "Testing the GPU…",
       "networkOk": "{{host}} · {{latency}} ms",
@@ -1488,95 +1590,122 @@
       "networkOffline": "Can't reach {{host}}. You can still use models that are already downloaded.",
       "networkDeferred": "{{host}}, contacted only to download",
       "gigabyte": "GB",
-      "freeSpace": "{{value}} GB free"
+      "freeSpace": "{{value}} GB free",
+      "fine": "This computer is ready.",
+      "blocked": "Something on this computer needs fixing first.",
+      "details": "Details"
     },
     "starter": {
-      "title": "Pick a starter voice",
-      "description": "We picked the tier that suits this computer. Every starter voice is licensed for commercial use.",
-      "recommended": "Recommended",
+      "recommended": "Best for this PC",
+      "others": "Other choices",
+      "faster": "Your graphics card",
       "tiers": {
+        "included": {
+          "name": "The included voices",
+          "summary": "Real voices, given with the agreement of each person. You choose one in the next step."
+        },
         "light": {
           "name": "Light",
-          "summary": "Fast on any computer, including CPU-only."
+          "summary": "One ready-made voice, fast on any PC."
         },
         "balanced": {
           "name": "Balanced",
-          "summary": "More natural speech. Best with a GPU."
+          "summary": "One ready-made voice, more natural. Better with a graphics card."
         },
         "best": {
           "name": "Best",
-          "summary": "Highest quality. Needs a strong GPU and more disk."
+          "summary": "One ready-made voice, the most natural. Needs a strong graphics card."
         }
       },
       "voice": "Voice: {{name}}",
-      "commercialOk": "Commercial OK",
-      "nonCommercial": "Non-commercial",
-      "totalDownload": "Download: {{size}}",
-      "alreadyDownloaded": "Already downloaded",
-      "needsDisk": "Needs {{needed}}, you have {{free}}",
+      "totalDownload_one": "{{size}}, about {{count}} minute at 50 Mb/s",
+      "totalDownload_other": "{{size}}, about {{count}} minutes at 50 Mb/s",
+      "alreadyDownloaded": "Already on this PC",
+      "needsDisk": "Needs {{needed}}, you have {{free}}. Free some space, then press Check again.",
       "needsNetwork": "Needs a connection to download",
       "unavailable": "Not available on this computer",
-      "offlineNothing": "You're offline and no starter voice is downloaded yet. Skip for now and download one later from Models.",
-      "downloading": "Downloading {{name}}…",
+      "missing": "What makes the voices speak is not on this PC yet.",
+      "downloading": "Downloading…",
       "progress": "{{percent}}% · {{done}} of {{total}}",
       "speed": "{{speed}}/s",
       "eta": "{{eta}} left",
       "connecting": "Connecting…",
-      "downloadDone": "Downloaded. Your starter voice is ready.",
-      "downloadFailed": "Download failed",
-      "folderHint": "Models are saved in {{path}}. Logs are in Settings → Logs.",
-      "continueWhileDownloading": "You can continue while it downloads."
+      "downloadFailed": "The download stopped. What is already here is kept.",
+      "continueWhileDownloading": "You can go on while it downloads."
     },
     "privacy": {
       "title": "Your voice stays on this computer",
-      "local": "Text, recordings and voices are processed and stored on this computer. Nothing is uploaded.",
-      "network": "Voix Studio goes online only to download the models you choose and, in the desktop app, to check for updates.",
+      "local": "Text, recordings and voices are processed and stored on this computer. Nothing is uploaded, unless you add a voice server that is on another one.",
+      "network": "Voix Studio goes online only to download the models you choose and to use a voice server you added.",
       "noAccount": "There's no account to create and no usage tracking to turn off."
     },
     "try": {
-      "title": "Say hello",
-      "description": "Your starter voice reads a short welcome line.",
-      "waitingDownload": "Waiting for the voice to finish downloading…",
-      "preparing": "Preparing the voice…",
-      "generating": "Speaking…",
-      "renderedIn": "Rendered in {{seconds}} s",
-      "play": "Play again",
-      "failed": "That didn't work: {{error}}",
-      "noVoice": "There's no starter voice yet. Go back to pick one, or open Voix Studio and download one later.",
-      "sttTitle": "Dictation check",
-      "sttAction": "Replay a sample",
-      "sttRunning": "Transcribing…",
-      "sttResult": "Heard: “{{text}}”"
+      "title": "Make it speak",
+      "description": "Type a sentence, listen to it, then save the sound.",
+      "line": "What should {{name}} say?",
+      "lineReadyMade": "What should the voice say?",
+      "listen": "Listen",
+      "play": "Listen again",
+      "save": "Save the sound",
+      "empty": "Type a sentence first.",
+      "waitingDownload": "You will hear it as soon as everything is ready.",
+      "generating": "Making the sound. The first one takes longer…",
+      "done": "Here is your sound. Save it to keep it as a file.",
+      "saved": "Saved. You know how it works now!",
+      "failed": "That didn't work: {{error}}"
+    },
+    "get": {
+      "title": "Get the voices ready",
+      "description": "We looked at your PC and chose what works well on it.",
+      "more": "About this PC and your privacy"
+    },
+    "voice": {
+      "title": "Choose a voice",
+      "description": "Press the name you like. You can change it later.",
+      "loading": "The voices are being prepared, a few seconds…",
+      "none": "The included voices could not be prepared.",
+      "readyMade": "Use a ready-made voice",
+      "why": "Press a name to go on."
+    },
+    "card": {
+      "with": "The included voices, on your graphics card",
+      "withSummary": "Your card: {{name}}. Faster. On our test PC, a short sentence took about {{fast}} s instead of {{slow}} s. Yours will differ. Takes {{installed}} on the disk.",
+      "without": "Without the graphics card",
+      "withoutSummary": "The same voices, slower. You can add the card later, in Settings.",
+      "after": "Then {{size}} for your graphics card.",
+      "meanwhile": "The voices already work without it, only slower.",
+      "ready": "Your graphics card is ready. Voix Studio switches to it by itself in a moment.",
+      "restarting": "Switching to your graphics card, a few seconds. Your voice and your sentence stay here.",
+      "notRestarted": "The graphics card is ready, but Voix Studio could not switch to it.",
+      "restart": "Switch to the graphics card",
+      "active": "Your graphics card makes the voices now."
     }
   },
   "gameLines": {
     "title": "Game lines",
-    "help": "Columns: id, character, text, tone. Importing the same table again only redoes new, changed or failed lines.",
-    "project": "Project",
-    "newProject": "New project name",
+    "help": "Every line of the game in one table, one voice per character.",
+    "project": "Open a project",
+    "newProject": "Name of the project",
     "create": "Create",
-    "import": "Import CSV or JSON",
-    "generate": "Generate what is missing",
-    "regenerate": "Redo everything",
-    "takes": "Takes",
+    "import": "Import a table",
+    "generate": "Generate {{count}} missing",
+    "regenerate": "Redo all lines",
+    "takes": "Versions to make",
     "model": "Model",
-    "export": "Export zip",
-    "rate48": "48 kHz (resampled from 24 kHz, no quality gain)",
-    "cast": "Voice of each character",
+    "export": "Download all sounds",
+    "rate48": "48 kHz files, if the game asks for them",
+    "cast": "Who speaks for whom",
     "choose": "Choose a voice",
-    "noCharacter": "(no character)",
     "id": "Line",
     "character": "Character",
     "text": "Text",
     "tone": "Tone",
     "state": "State",
     "take": "Take",
-    "filter": "Failed only",
-    "empty": "No lines yet. Create a project, then import a table.",
-    "imported": "{{added}} added, {{changed}} changed, {{rejected}} rejected",
-    "queued": "{{queued}} sounds queued, {{skipped}} lines skipped",
-    "conflict": "This line was changed somewhere else. It has been reloaded.",
-    "noTone": "This voice has no such tone",
+    "filter": "Only unfinished lines",
+    "imported": "{{added}} added, {{changed}} changed, {{rejected}} refused",
+    "queued": "{{queued}} lines on their way, {{skipped}} left out",
+    "conflict": "This line was changed somewhere else. It is shown again as it is now.",
     "tones": {
       "neutral": "neutral",
       "calm": "calm",
@@ -1586,31 +1715,71 @@
     },
     "states": {
       "todo": "to do",
-      "queued": "in the queue",
+      "queued": "being made",
       "ok": "ready",
       "failed": "failed",
-      "stale": "to redo",
-      "blocked": "blocked"
+      "stale": "text changed",
+      "blocked": "needs you"
     },
     "problems": {
-      "no_voice": "choose a voice first",
-      "no_tone": "this voice has no such tone",
+      "no_voice": "choose a voice above",
+      "no_tone": "{{voice}} has no {{tone}} recording",
       "bad_text": "text empty or over 500 characters",
-      "failed": "the synthesis failed"
+      "failed": "the sound could not be made",
+      "old_tone": "the {{tone}} tone is no longer offered, choose another tone"
     },
-    "template": "Table template",
-    "addLine": "Add a line",
+    "template": "Download a blank table",
+    "addLine": "Add the line",
     "listen": "Play take",
     "download": "Download",
-    "modelMissing": "The Qwen {{model}} model is not downloaded yet ({{size}} GB).",
+    "modelMissing": "The {{model}} model is not downloaded yet ({{size}} GB).",
+    "automatic": "Automatic",
+    "automaticNow": "Automatic ({{model}})",
+    "otherModel": "{{names}}: spoken by {{model}}.",
+    "leaves": "{{names}}: the lines are sent to a server that is not on this PC, {{address}}.",
     "withReason": "{{state}}: {{reason}}",
     "likeness": {
       "very_close": "sounds very much like the voice",
       "close": "sounds like the voice",
-      "far": "hard to recognise the voice",
+      "far": "does not sound like the voice",
       "short": "too short to judge"
     },
-    "reloading": "The model is loading again, a few seconds…"
+    "generateNone": "Nothing is missing",
+    "noCharacter": "No character",
+    "start": {
+      "example": "Try it with example lines",
+      "exampleHelp": "Makes a project with twelve lines. You choose the voice, then press Generate.",
+      "own": "Start your own project",
+      "ownHelp": "Give it a name, then import a table or type the lines.",
+      "exampleName": "Example",
+      "hero": "Hero",
+      "make": "Make the example project"
+    },
+    "newProjectButton": "New project",
+    "close": "Close",
+    "emptyProject": "No line yet. Import a table with the columns id, character, text and tone, or type the first line below.",
+    "again": "The same table can be imported again: only new and changed lines are redone.",
+    "ready": "{{ready}} of {{count}} ready",
+    "making": "{{count}} being made",
+    "makingLoad": "loading the voice model",
+    "cancel": "Cancel",
+    "cancelling": "Stopping",
+    "timbre": "Voice effect",
+    "timbreTitle": "Voice effect of {{voice}}",
+    "timbreHelp": "Kept with the voice, for every line it speaks.",
+    "timbreSave": "Keep it",
+    "timbreOld": "{{count}} sounds still have the effect their voice had before. Updating takes a few seconds, nothing is spoken again.",
+    "timbreApply": "Update these sounds",
+    "timbreDoing": "{{done}} of {{count}} changed",
+    "one": "Generate",
+    "newTake": "Make again",
+    "useTone": "Use {{tone}}",
+    "needVoice": "Give a voice to: {{names}}.",
+    "generateBusy": "Being made",
+    "opening": "Opening the project…",
+    "oldEffect": "effect from before",
+    "hear": "Hear it",
+    "hearNone": "Make one line with {{voice}} first, then hear it here."
   },
   "ui": {
     "playback_position": "Playback position",
@@ -1661,13 +1830,12 @@
     "omnivoice": "23 languages, voice design. CC-BY-NC weights: non-commercial use only"
   },
   "gpuSetup": {
-    "unsupported": "Card detected: {{name}}. This version cannot use it yet, so there is nothing extra to download: speech is made on the processor, about {{slow}} s a sentence.",
     "title": "NVIDIA graphics card",
-    "found": "Card found: {{name}}. Add the graphics engine to make a sentence in about {{fast}} s instead of {{slow}} s.",
+    "found": "Card found: {{name}}. Add the graphics engine to go faster. On our test PC, a short sentence took about {{fast}} s instead of {{slow}} s. Yours will differ.",
     "here": "The file was found: {{path}}",
     "install": "Install it",
     "choose": "Choose the graphics engine file(s)",
-    "none": "No NVIDIA card on this computer: voices are computed by the processor, about {{slow}} s per short sentence.",
+    "none": "No NVIDIA card on this computer: voices are computed by the processor. On our test PC, a short sentence took {{slow}} s that way. Yours will differ.",
     "active": "The graphics card is used: {{name}}.",
     "restart": "Installed. Close the application and open it again.",
     "busy": "Installing, this takes a few minutes…",
@@ -1679,8 +1847,421 @@
     "fault": {
       "missing": "A piece is missing: {{part}}. Download it and put it next to the others.",
       "damaged": "{{part}} is damaged or incomplete: download it again.",
-      "disk": "Not enough room: {{part}} GB must be free on the disk. Delete some files and try again."
+      "disk": "Not enough room: {{part}} GB must be free on the disk. Delete some files and try again.",
+      "no_pin": "A file of the application is missing ({{part}}), so the graphics card cannot be used. Close Voix Studio, run its installer again, then open it: your voices and sounds are kept. Until then, the processor makes the voices.",
+      "no_engine": "This version of Voix Studio makes the voices on the processor. On our test PC, a short sentence took {{slow}} s that way. Yours will differ. There is nothing to add for the graphics card."
     },
-    "small": "This card ({{name}}) has too little memory for the voice models: the processor is used, about {{slow}} s per short sentence."
+    "slow": "On our test PC, a short sentence took {{slow}} s this way. Yours will differ.",
+    "checking": "Checking the card…",
+    "cpuChosen": "The processor computes the voices, as chosen below. Card available: {{name}}.",
+    "changing": {
+      "card": "The sentence in progress ends on the graphics card. The next one uses the processor.",
+      "cpu": "The sentence in progress ends on the processor. The next one uses the graphics card."
+    },
+    "choice": "Compute the voices with",
+    "choices": {
+      "auto": "Automatic",
+      "cuda": "Graphics card",
+      "cpu": "Processor"
+    },
+    "choiceFailed": "The change was not saved. Try again.",
+    "fallbackTitle": "The processor takes over",
+    "fallback": {
+      "out_of_memory": "The card ran out of memory. Your text was kept and the processor computes it, more slowly. Close games and other apps that use the card, then test the card again.",
+      "stopped": "The card stopped working in the middle of a computation. The processor takes over, more slowly. Close the application and open it again to use the card. If it happens again, update the NVIDIA driver.",
+      "probe_oom": "The card has no free memory: the processor is used. Close games and other apps that use the card, then test it again.",
+      "driver_missing": "The NVIDIA driver is missing or too old: the processor is used. Install the latest one from nvidia.com, then open the application again.",
+      "unsupported_arch": "The graphics engine does not support this card: the processor is used."
+    },
+    "retryCard": "Test the card again",
+    "recommended": "Voice model that fits this PC: Qwen {{model}}.",
+    "restarting": "Restarting to use the card…",
+    "engine": {
+      "size": "It is downloaded from pytorch.org: {{size}} GB, then {{installed}} GB on the disk.",
+      "terms": "It is PyTorch, with NVIDIA software inside. By downloading it you accept their terms:",
+      "start": "Download and use my card",
+      "resume": "Go on with the download ({{done}} of {{size}} GB)",
+      "again": "Try the graphics engine again",
+      "download": "Downloading: {{done}} of {{size}} GB. You can keep using the application.",
+      "progress": "Download of the graphics engine",
+      "check": "Checking the file…",
+      "unpack": "Unpacking…",
+      "try": "Trying it on your card…",
+      "cancel": "Cancel",
+      "later": "The graphics engine is ready. It starts once the sentences and downloads under way are finished.",
+      "deleted": "Its files may be damaged, so they were deleted. The next click downloads them again: {{size}} GB.",
+      "fault": {
+        "network": "The connection to pytorch.org was lost. What was received is kept: try again when the internet is back.",
+        "disk": "Not enough room: free {{missing}} GB more on the disk, then try again.",
+        "damaged": "The file received was not the right one, so it was deleted. Try again.",
+        "no_card": "The engine does not see your card. Update the NVIDIA driver from nvidia.com, then try again.",
+        "no_memory": "The card has no memory left. Close games and other apps that use it, then try again.",
+        "library": "Windows files the graphics engine needs are missing. Install the Microsoft Visual C++ Redistributable from microsoft.com, then try again. Until then the processor makes the voices.",
+        "refused": "The graphics engine did not work here, and the application does not know why. The processor makes the voices. The error report, in Settings, General, says what happened.",
+        "stopped": "The graphics engine did not start last time, so the processor is used."
+      }
+    },
+    "speed": {
+      "test": "Test one sentence",
+      "running": "Testing, up to a few minutes on a processor…",
+      "card": "Graphics card, Qwen {{model}}: {{seconds}} s of work for {{sound}} s of speech.",
+      "cpu": "Processor, Qwen {{model}}: {{seconds}} s of work for {{sound}} s of speech.",
+      "busy": "A sentence is being made: try again when it is finished.",
+      "no_voice": "Add a voice first: the test says a sentence with it.",
+      "no_model": "Download the voice model Qwen {{model}} first.",
+      "failed": "The test failed. Try again, or choose the processor."
+    }
+  },
+  "studio": {
+    "title": "Make a character speak",
+    "generate": "Generate",
+    "sending": "Sending…",
+    "undo": "Undo",
+    "redo": "Redo",
+    "useOther": "Use {{model}}, already on this computer",
+    "instead": "{{advised}} is not on this computer: {{model}} is used.",
+    "voices": {
+      "title": "Voices",
+      "none": "No voice yet. Add one from a short recording of a person who said yes.",
+      "nobody": "No voice chosen",
+      "add": "Add a voice",
+      "import": "Import a voice file",
+      "listen": "Hear {{name}} say an example",
+      "more": "More for {{name}}",
+      "edit": "Edit",
+      "save": "Save to a file",
+      "delete": "Delete",
+      "failed": "The voices could not be read.",
+      "included": "Included voice",
+      "agreement": "Shared with the speaker's agreement for free use",
+      "starterLoading": "Adding the included voices...",
+      "starterFailed": "Some included voices could not be added. Check that the disk is not full, then close the app and open it again. Everything else works."
+    },
+    "line": {
+      "label": "What the character says",
+      "placeholder": "Write what {{voice}} says",
+      "someone": "the character"
+    },
+    "tone": {
+      "label": "Tone",
+      "and": " or ",
+      "missing": "No {{tones}} recording yet.",
+      "add": "Record the same person in that tone"
+    },
+    "why": {
+      "server": "The voice engine stopped. Press \"Start it again\" above.",
+      "voice": "Add a voice first.",
+      "choose": "Choose a voice first, on the left.",
+      "model": "The voice model is missing.",
+      "downloading": "The voice model is downloading.",
+      "waiting": "The voice model starts downloading after the one already running.",
+      "text": "Type a line, or take one from the examples.",
+      "long": "{{max}} characters at most."
+    },
+    "waiting": {
+      "loading": "Loading the voice model",
+      "speaking": "Making the sound",
+      "queued": "Waiting, {{count}} before this one",
+      "cancelling": "Stopping",
+      "elapsed": "{{seconds}} s so far",
+      "usual": "On our test PC, a short sentence took about {{seconds}} s. Yours will differ."
+    },
+    "takes": {
+      "label": "Takes",
+      "one": "Take {{number}}"
+    },
+    "result": {
+      "label": "Your sound",
+      "none": "Your sound will be here after Generate.",
+      "play": "Play",
+      "withTimbre": "With effect",
+      "original": "Without effect",
+      "redo": "New take",
+      "download": "Download",
+      "applying": "Changing the voice effect…",
+      "about": "{{seconds}} s. Synthetic voice, marked as such in the file.",
+      "lost": "This sound could not be read.",
+      "tryAgain": "Try again",
+      "failed": "The sound could not be made.",
+      "cancelled": "Stopped. Nothing was kept.",
+      "timbreFailed": "The voice effect could not be changed.",
+      "notSaved": "The file could not be saved"
+    },
+    "timbre": {
+      "title": "Voice effect",
+      "presets": "Ready-made voice effects",
+      "reset": "Reset",
+      "save": "Keep this effect for {{voice}}",
+      "theVoice": "the voice",
+      "saved": "Effect kept for {{voice}}",
+      "notSaved": "The voice effect could not be kept",
+      "near": "The further from the middle, the less it sounds like {{voice}}.",
+      "far": "This is far from the real voice. {{voice}} may be harder to recognise.",
+      "preset": {
+        "Natural": "Natural",
+        "Deeper": "Deeper",
+        "Brighter": "Brighter",
+        "Radio": "Radio",
+        "Phone": "Phone",
+        "own": "own settings"
+      },
+      "slider": {
+        "pitch": {
+          "name": "Pitch",
+          "low": "Low",
+          "high": "High"
+        },
+        "depth": {
+          "name": "Size",
+          "low": "Bigger",
+          "high": "Smaller"
+        },
+        "speed": {
+          "name": "Speed",
+          "low": "Slow",
+          "high": "Fast"
+        },
+        "brightness": {
+          "name": "Brightness",
+          "low": "Dark",
+          "high": "Bright"
+        }
+      },
+      "effect": "Radio and Phone change more than the sliders show. {{voice}} may be harder to recognise."
+    },
+    "examples": {
+      "title": "Example lines",
+      "genre": "All kinds",
+      "tone": "All tones",
+      "none": "No line of this kind in this tone.",
+      "play": "Play: {{text}}",
+      "use": "Use this line",
+      "making": "Making it, only this first time",
+      "failed": "It could not be made.",
+      "genres": {
+        "greeting": "greeting",
+        "combat": "combat",
+        "warning": "warning",
+        "shop": "shop",
+        "quest": "quest",
+        "victory": "victory",
+        "defeat": "defeat",
+        "idle": "idle"
+      },
+      "instead": "{{voice}} has no {{tones}} recording: those lines are spoken in another tone."
+    },
+    "sounds": {
+      "title": "Your sounds",
+      "none": "Nothing yet. Each sound you make is kept here.",
+      "seconds": "{{seconds}} s",
+      "making": "being made",
+      "failed": "not made",
+      "open": "Open",
+      "all": "See all sounds"
+    },
+    "import": {
+      "title": "Import a voice file",
+      "help": "A file saved from Voix Studio, ending in .voicebox.zip.",
+      "choose": "Choose the file",
+      "other": "Choose another file"
+    }
+  },
+  "clipsVoice": {
+    "title": "Make a voice from clips",
+    "help": "Everything stays on this PC. Your files are never changed.",
+    "loading": "Loading…",
+    "back": "Voices",
+    "next": "Then:",
+    "detailed": "Detailed mode",
+    "simple": "Simple mode",
+    "startAgain": "Start again",
+    "startAgainSure": "Yes, forget these clips",
+    "again": "Try again",
+    "code": "Code: {{code}}",
+    "play": "Listen: {{name}}",
+    "stopSound": "Stop: {{name}}",
+    "soundFailed": "This sound could not be played. Try again, or restart Voix Studio.",
+    "cancel": "Cancel",
+    "stopping": "Stopping…",
+    "counting": "Counting the time…",
+    "left": "About {{time}} left",
+    "leftFirst": "About {{time}} left, first time on this PC",
+    "progress": "Progress",
+    "close": "You can close the app. It goes on from here next time.",
+    "clipOf": "{{name}}, clip {{number}} of {{count}}",
+    "allClips": "All your clips together",
+    "stoppedTitle": "The work stopped",
+    "failedTitle": "The voice could not be made",
+    "stopped": "What was done is kept.",
+    "goOn": "Go on",
+    "make": "Make the voice",
+    "stepDone": "Done",
+    "good": "Good part",
+    "steps": {
+      "get": "Get what is needed",
+      "clips": "Add your clips",
+      "clean": "Clean the voice",
+      "who": "Find who speaks",
+      "words": "Write the words",
+      "trials": "Try the voice",
+      "listen": "Listen and save"
+    },
+    "get": {
+      "title": "First, get what is needed",
+      "what": "Small helpers that clean, listen, write and speak on this PC. You download them once, in one go.",
+      "action": "Get what is needed ({{size}})",
+      "resumeAction": "Go on ({{size}} left)",
+      "free": "{{free}} free on this disk",
+      "running": "Getting what is needed",
+      "progress": "{{done}} of {{total}}",
+      "resume": "Every file is checked. If the connection drops, it goes on from where it was.",
+      "nextClips": "you choose your clips. This page moves on by itself.",
+      "list": "What you get",
+      "here": "Here"
+    },
+    "helper": {
+      "voice_alone": "The voice cleaner",
+      "speech": "The listener",
+      "echo": "The echo remover",
+      "who": "The voice finder",
+      "sounds": "The noise spotter",
+      "words": "The writer",
+      "trials": "The speaker"
+    },
+    "helperDoes": {
+      "voice_alone": "Takes away music, game sound and noise.",
+      "speech": "Finds the moments when somebody speaks.",
+      "echo": "Takes away the echo of the room.",
+      "who": "Tells the voices apart.",
+      "sounds": "Sets aside laughs, shouts and music.",
+      "words": "Writes down what is said.",
+      "trials": "Speaks with the new voice."
+    },
+    "clips": {
+      "title": "Add clips of one person speaking",
+      "readyTitle": "Ready to make the voice",
+      "tips": {
+        "person": "One person who speaks most of the time.",
+        "length": "From 10 seconds to a few minutes for each clip.",
+        "music": "Little or no music. Some noise is fine.",
+        "many": "Several clips are better than one: 1 minute of speech in all is a good start."
+      },
+      "drop": "Drop your videos or sounds here, or press to choose them",
+      "more": "Add more clips",
+      "reading": "Reading {{name}}, {{number}} of {{count}}",
+      "kinds": "MP4, MKV, MOV, WebM, MP3, WAV, M4A, OGG or FLAC, 50 files at most",
+      "next": "the voice is cleaned, tried and checked. About {{time}}, nothing to do.",
+      "nextEmpty": "you say that the person agreed, and press one button.",
+      "space": "{{size}} of disk used during the work, given back when the voice is saved",
+      "list": "Your clips",
+      "before": "Before",
+      "after": "After",
+      "beforeOf": "Listen before cleaning: {{name}}",
+      "afterOf": "Listen after cleaning: {{name}}",
+      "remove": "Remove {{name}}"
+    },
+    "refused": {
+      "kind": "Not used: this kind of file cannot be read. Choose a video or a sound.",
+      "damaged": "Not used: this file is damaged. Try to export it again.",
+      "no_sound": "Not used: there is no sound in this file.",
+      "silent": "Not used: this file is silent.",
+      "too_short": "Not used: shorter than 3 seconds.",
+      "too_long": "Not used: longer than 30 minutes. Cut it in pieces.",
+      "too_many": "Not used: 50 files at most.",
+      "twice": "Not used: this clip is already in the list.",
+      "started": "Not used: the work had started. Add it again."
+    },
+    "doing": {
+      "voice_alone": "Taking away music and noise",
+      "speech": "Finding when somebody speaks",
+      "who": "Finding who speaks",
+      "sounds": "Setting aside laughs, shouts and music",
+      "words": "Writing what is said",
+      "trials": "Trying the voice",
+      "check": "Checking the voice"
+    },
+    "after": {
+      "clean": "the voices are told apart.",
+      "who": "the words are written down.",
+      "words": "the voice is tried on short lines.",
+      "trials": "you listen and give it a name."
+    },
+    "done": {
+      "title": "Your voice is ready",
+      "listen": "Listen",
+      "synthetic": "Synthetic voice, marked",
+      "name": "Name",
+      "namePlaceholder": "Name of the voice",
+      "save": "Save the voice",
+      "next": "it is in Voices, ready to speak."
+    },
+    "weak": {
+      "title": "The voice works, but it is not good enough yet",
+      "next": "add clips where the person speaks alone, calmly, close to the microphone.",
+      "save": "Save it anyway"
+    },
+    "short": {
+      "title": "There is not enough clean speech",
+      "why": "{{clean}} seconds can be used, about {{needed}} are needed.",
+      "few": "{{clean}} seconds can be used, but in too few sentences: some make the voice, others check it.",
+      "add": "Add clips where the person speaks alone for 30 seconds or more, without music.",
+      "next": "you press one button, and only the new clips are worked on."
+    },
+    "verdict": {
+      "likeness": "It does not sound close enough to the person.",
+      "sounds_like_another": "It sounds like another person of the clips.",
+      "words": "It does not say every word clearly.",
+      "repeats": "It repeats words of the clips."
+    },
+    "people": {
+      "title": "Who is the voice?",
+      "name": "Person {{number}}",
+      "talks_one": "Speaks {{time}}, in 1 clip",
+      "talks_other": "Speaks {{time}}, in {{count}} clips",
+      "chosen": "Chosen",
+      "choose": "Choose this person"
+    },
+    "parts": {
+      "title": "Parts of the clips",
+      "used": "In the voice",
+      "words": "Words",
+      "keep": "Keep",
+      "takeOut": "Take out",
+      "use": "Use this one",
+      "noWords": "Not written down"
+    },
+    "whyNot": {
+      "somebody_else": "Somebody else speaks",
+      "together": "Two people talk at once",
+      "laugh": "A laugh",
+      "shout": "A shout",
+      "music": "Music is still heard",
+      "clipped": "The sound is too loud and breaks",
+      "noise": "Too much noise",
+      "no_words": "No word was heard",
+      "pace": "Too fast or too slow",
+      "short": "Too short"
+    }
+  },
+  "debug": {
+    "button": "Debug with AI",
+    "title": "Debug with AI",
+    "description": "This is what your AI assistant will read. Your texts, the names of your voices, your user name and your keys are taken out. Nothing leaves this PC until you paste it.",
+    "story": "What were you doing? (optional, the assistant reads it as you write it)",
+    "report": "The report",
+    "reading": "Reading this PC...",
+    "noReport": "The report could not be made.",
+    "open": "Open {{name}}",
+    "paste": "Copied. In {{name}}, press Ctrl+V, then Enter.",
+    "copy": "Copy",
+    "copied": "Copied. Paste it into Claude or any AI assistant and say what you were doing.",
+    "save": "Save as a file",
+    "saved": "Saved. Give this file to your AI assistant.",
+    "claudeCode": "Let Claude Code fix it",
+    "claudeCodeAsk": "This downloads the code of this version (about 3 MB), puts the report beside it, and opens Claude Code in a new window. Claude Code asks you before it changes anything.",
+    "claudeCodeGo": "Download and open",
+    "claudeCodeWorking": "Downloading...",
+    "claudeCodeOpened": "Claude Code is open in its own window.",
+    "brokenPage": "This page stopped working."
   }
 }

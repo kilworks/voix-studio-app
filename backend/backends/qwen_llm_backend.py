@@ -12,6 +12,7 @@ import logging
 from typing import Optional
 
 from . import LLMBackend, DEFAULT_LLM_MAX_TOKENS, DEFAULT_LLM_TEMPERATURE
+from ..utils.model_lock import alone, load_alone, run_alone
 from .base import (
     is_model_cached,
     get_torch_device,
@@ -88,10 +89,12 @@ class PyTorchQwenLLMBackend:
         if self.model is not None and self._current_model_size == model_size:
             return
 
-        if self.model is not None and self._current_model_size != model_size:
-            self.unload_model()
-
-        await asyncio.to_thread(self._load_model_sync, model_size)
+        await load_alone(
+            self,
+            lambda: self.model is not None and self._current_model_size == model_size,
+            self._load_model_sync,
+            model_size,
+        )
 
     def _load_model_sync(self, model_size: str) -> None:
         import torch
@@ -123,6 +126,7 @@ class PyTorchQwenLLMBackend:
         self.model_size = model_size
         logger.info("Qwen3 %s loaded successfully", model_size)
 
+    @alone
     def unload_model(self) -> None:
         if self.model is None:
             return
@@ -144,7 +148,7 @@ class PyTorchQwenLLMBackend:
         examples: Optional[list[tuple[str, str]]] = None,
     ) -> str:
         await self.load_model(model_size)
-        return await asyncio.to_thread(
+        return await run_alone(
             self._generate_sync, prompt, system, max_tokens, temperature, examples
         )
 
@@ -256,6 +260,7 @@ class MLXQwenLLMBackend:
         self.model_size = model_size
         logger.info("Qwen3 %s (MLX) loaded successfully", model_size)
 
+    @alone
     def unload_model(self) -> None:
         if self.model is None:
             return

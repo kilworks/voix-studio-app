@@ -68,6 +68,11 @@ export interface PlatformLifecycle {
   setKeepServerRunning(keep: boolean): Promise<void>;
   setBackendOverride(backend?: string | null): Promise<void>;
   setupWindowCloseHandler(): Promise<void>;
+  /** The problem report when the server does not answer. A browser cannot make it. */
+  problemReport?(screen: string): Promise<string>;
+  claudeCodeFound?(): Promise<boolean>;
+  /** Downloads the code of this version, then opens Claude Code beside the report. */
+  fixWithClaudeCode?(report: string): Promise<void>;
   subscribeToServerLogs(callback: (entry: ServerLogEntry) => void): () => void;
   onServerReady?: () => void;
 }

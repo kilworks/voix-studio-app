@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiClient } from '@/lib/api/client';
 import type { ActiveDownloadTask } from '@/lib/api/types';
-import { useGenerationStore } from '@/stores/generationStore';
+import { foundRunning, useGenerationStore } from '@/stores/generationStore';
 
 // Polling interval in milliseconds
 const POLL_INTERVAL = 30000;
@@ -29,6 +29,7 @@ export function useRestoreActiveTasks() {
       if (tasks.generations.length > 0) {
         setActiveGenerationId(tasks.generations[0].task_id);
         for (const gen of tasks.generations) {
+          if (!useGenerationStore.getState().pendingGenerationIds.has(gen.task_id)) foundRunning.add(gen.task_id);
           addPendingGeneration(gen.task_id);
         }
       } else {

@@ -101,7 +101,7 @@ function HotkeyPillPreview({ enabled }: { enabled: boolean }) {
   return (
     <div
       className={cn(
-        'relative rounded-xl border overflow-hidden transition-opacity',
+        'relative rounded-md border overflow-hidden transition-opacity',
         'bg-muted/30',
         'aspect-[6/1]',
         enabled ? 'border-border' : 'border-border/50 opacity-50',
@@ -542,7 +542,7 @@ export function CapturesPage() {
             <label htmlFor="customLlmApiKey" className="block text-xs font-medium text-muted-foreground pt-1">
               {t('settings.captures.refinement.customEndpoint.apiKeyLabel')}
               {customLlmApiKeyConfigured ? (
-                <span className="ml-2 text-[10px] uppercase tracking-wide text-emerald-600">
+                <span className="ml-2 text-[10px] uppercase tracking-wide text-foreground">
                   {t('settings.captures.refinement.customEndpoint.apiKeyConfigured')}
                 </span>
               ) : null}
@@ -669,14 +669,14 @@ export function CapturesPage() {
 
       <aside className="hidden lg:block w-[280px] shrink-0 space-y-6 sticky top-0">
         <div className="space-y-2">
-          <h3 className="text-sm font-semibold">{t('settings.captures.sidebar.aboutTitle')}</h3>
+          <h3 className="text-xs font-extrabold uppercase tracking-widest text-accent">{t('settings.captures.sidebar.aboutTitle')}</h3>
           <p className="text-sm text-muted-foreground leading-relaxed">
             {t('settings.captures.sidebar.aboutBody')}
           </p>
         </div>
 
         <div className="space-y-3">
-          <h3 className="text-sm font-semibold">{t('settings.captures.sidebar.differencesTitle')}</h3>
+          <h3 className="text-xs font-extrabold uppercase tracking-widest text-accent">{t('settings.captures.sidebar.differencesTitle')}</h3>
           <ul className="space-y-3 text-sm text-muted-foreground">
             <li className="flex gap-2.5">
               <Lock className="h-4 w-4 shrink-0 mt-0.5 text-accent" />
@@ -734,7 +734,7 @@ export function CapturesPage() {
             in real estate full of checkmarks. */}
         {!readiness.allReady && (
           <div className="space-y-2">
-            <h3 className="text-sm font-semibold">{t('captures.readiness.title')}</h3>
+            <h3 className="text-xs font-extrabold uppercase tracking-widest text-accent">{t('captures.readiness.title')}</h3>
             <DictationReadinessChecklist readiness={readiness} compact />
           </div>
         )}

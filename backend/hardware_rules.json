@@ -1,0 +1,58 @@
+{
+  "about": "The one table that says what a PC gets. Rules are read in order, the first match wins; a missing field does not filter. Read by backend/services/gpu_setup.py; any other program that needs it takes a copy, checked with scripts/check_gpu_pack.py --table. compute_cap is what nvidia-smi --query-gpu=compute_cap prints; compute_cap_below and driver_below match only when the value is known and lower, compute_cap_from when it is known and equal or higher.",
+  "packs": {
+    "cu128": {
+      "torch": "2.11.0+cu128", "driver_min": "528.33", "architectures": ["sm_75", "sm_80", "sm_86", "sm_90", "sm_100", "sm_120"],
+      "url": "https://download.pytorch.org/whl/cu128/torch-2.11.0%2Bcu128-cp312-cp312-win_amd64.whl",
+      "sha256": "7c78215c3af4f62e63f2b2e360f1722fc719b0853c7ac22666483d9810613a4c", "size": 2753189216, "unpacked": 4285015540
+    },
+    "cu126": {
+      "torch": "2.11.0+cu126", "driver_min": "528.33", "architectures": ["sm_50", "sm_60", "sm_61", "sm_70", "sm_75", "sm_80", "sm_86", "sm_90"],
+      "url": "https://download.pytorch.org/whl/cu126/torch-2.11.0%2Bcu126-cp312-cp312-win_amd64.whl",
+      "sha256": "1b7d728ddcf84b12f64ca10ec5f6ce91dd9edcc5e62ed5f0a7260ca00f029e8b", "size": 2596453924, "unpacked": 4042491300
+    }
+  },
+  "rules": [
+    {
+      "id": "nvidia-old-card", "vendor": "nvidia", "compute_cap_below": 5.0,
+      "pack": null, "voice_model": "0.6B",
+      "note_en": "This card is older than what the graphics engine supports (GTX 900 and later): the processor is used.",
+      "note_fr": "Cette carte est plus ancienne que ce que le moteur graphique accepte (GTX 900 et suivantes) : le processeur est utilisé."
+    },
+    {
+      "id": "nvidia-too-new", "vendor": "nvidia", "compute_cap_from": 13.0, "pack": null, "voice_model": "0.6B",
+      "note_en": "This card is newer than what this version supports (up to RTX 50): the processor is used.",
+      "note_fr": "Cette carte est plus récente que ce que cette version accepte (jusqu'aux RTX 50) : le processeur est utilisé."
+    },
+    {
+      "id": "nvidia-small", "vendor": "nvidia", "vram_max_mb": 3999, "pack": null, "voice_model": "0.6B",
+      "note_en": "This card has too little memory for the voice models: the processor is used.",
+      "note_fr": "Cette carte a trop peu de mémoire pour les modèles de voix : le processeur est utilisé."
+    },
+    {
+      "id": "nvidia-old-driver", "vendor": "nvidia", "driver_below": "528.33", "pack": null, "voice_model": "0.6B",
+      "note_en": "The NVIDIA driver is too old for the graphics engine: update it from nvidia.com, then open the application again.",
+      "note_fr": "Le pilote NVIDIA est trop ancien pour le moteur graphique : mets-le à jour depuis nvidia.com, puis rouvre l'application."
+    },
+    {"id": "gtx-9-10-4-to-7", "vendor": "nvidia", "compute_cap_below": 7.5, "vram_max_mb": 7899, "pack": "cu126", "voice_model": "0.6B", "note_en": "", "note_fr": ""},
+    {"id": "gtx-9-10-8-and-more", "vendor": "nvidia", "compute_cap_below": 7.5, "pack": "cu126", "voice_model": "1.7B", "note_en": "", "note_fr": ""},
+    {"id": "nvidia-4-to-7", "vendor": "nvidia", "vram_max_mb": 7899, "pack": "cu128", "voice_model": "0.6B", "note_en": "", "note_fr": ""},
+    {"id": "nvidia-8-and-more", "vendor": "nvidia", "pack": "cu128", "voice_model": "1.7B", "note_en": "", "note_fr": ""},
+    {
+      "id": "nvidia-without-driver", "vendor": "nvidia-without-driver", "pack": null, "voice_model": "0.6B",
+      "note_en": "The driver of this NVIDIA card does not answer: the processor is used. If the card is still in this PC, install the driver from nvidia.com, then open the application again.",
+      "note_fr": "Le pilote de cette carte NVIDIA ne répond pas : le processeur est utilisé. Si la carte est toujours dans ce PC, installe le pilote depuis nvidia.com, puis rouvre l'application."
+    },
+    {
+      "id": "amd", "vendor": "amd", "pack": null, "voice_model": "0.6B",
+      "note_en": "AMD cards are not used by this application: the processor computes the voices.",
+      "note_fr": "Les cartes AMD ne sont pas utilisées par cette application : le processeur calcule les voix."
+    },
+    {
+      "id": "intel", "vendor": "intel", "pack": null, "voice_model": "0.6B",
+      "note_en": "Intel graphics are not used by this application: the processor computes the voices.",
+      "note_fr": "Les puces graphiques Intel ne sont pas utilisées par cette application : le processeur calcule les voix."
+    },
+    {"id": "no-card", "vendor": "none", "pack": null, "voice_model": "0.6B", "note_en": "", "note_fr": ""}
+  ]
+}

@@ -9,6 +9,7 @@ from types import SimpleNamespace
 
 import httpx
 import pytest
+import torch
 from fastapi import FastAPI
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
@@ -165,6 +166,8 @@ async def test_backend_layers_instruct_on_design_prompt(monkeypatch):
     calls = []
 
     class FakeModel:
+        model = SimpleNamespace(talker=torch.nn.Identity())  # where a cancel stops the computation
+
         def generate_voice_design(self, text, instruct, language):
             calls.append((text, instruct, language))
             import numpy as np

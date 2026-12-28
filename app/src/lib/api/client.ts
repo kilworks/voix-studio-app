@@ -1,7 +1,10 @@
+import { rememberAdded } from '@/lib/addedModels';
 import type { LanguageCode } from '@/lib/constants/languages';
 import { useServerStore } from '@/stores/serverStore';
 import type {
   ActiveTasksResponse,
+  AddedModel,
+  AddModelRequest,
   ApplyEffectsRequest,
   AvailableEffectsResponse,
   CudaStatus,
@@ -62,8 +65,18 @@ import type {
   CloudStatus,
 } from './types';
 
+const UNEXPECTED =
+  'Something unexpected went wrong. Try again. If it comes back, restart Voix Studio.';
+const NO_ANSWER = 'The voice engine does not answer. Restart Voix Studio, then try again.';
+
+/** The browser only says « Failed to fetch »: say what it means here. */
+const fetch: typeof window.fetch = (...request) =>
+  window.fetch(...request).catch((error) => {
+    throw error?.name === 'AbortError' ? error : new Error(NO_ANSWER);
+  });
+
 function formatErrorDetail(detail: unknown, fallback: string): string {
-  if (typeof detail === 'string') return detail;
+  if (typeof detail === 'string') return detail || fallback;
   if (Array.isArray(detail)) {
     return detail
       .map((e: Record<string, unknown>) => e.msg || e.message || JSON.stringify(e))
@@ -97,7 +110,7 @@ class ApiClient {
       const error = await response.json().catch(() => ({
         detail: response.statusText,
       }));
-      throw new Error(formatErrorDetail(error.detail, `HTTP error! status: ${response.status}`));
+      throw new Error(formatErrorDetail(error.detail, UNEXPECTED));
     }
 
     return response.json();
@@ -141,6 +154,10 @@ class ApiClient {
 
   async listProfiles(): Promise<VoiceProfileResponse[]> {
     return this.request<VoiceProfileResponse[]>('/profiles');
+  }
+
+  async getStarterVoices(): Promise<{ state: 'none' | 'loading' | 'ready' | 'failed' }> {
+    return this.request('/starter-voices');
   }
 
   async getProfile(profileId: string): Promise<VoiceProfileResponse> {
@@ -194,7 +211,7 @@ class ApiClient {
       const error = await response.json().catch(() => ({
         detail: response.statusText,
       }));
-      throw new Error(formatErrorDetail(error.detail, `HTTP error! status: ${response.status}`));
+      throw new Error(formatErrorDetail(error.detail, UNEXPECTED));
     }
 
     return response.json();
@@ -228,7 +245,7 @@ class ApiClient {
       const error = await response.json().catch(() => ({
         detail: response.statusText,
       }));
-      throw new Error(formatErrorDetail(error.detail, `HTTP error! status: ${response.status}`));
+      throw new Error(formatErrorDetail(error.detail, UNEXPECTED));
     }
 
     return response.blob();
@@ -250,7 +267,7 @@ class ApiClient {
       const error = await response.json().catch(() => ({
         detail: response.statusText,
       }));
-      throw new Error(formatErrorDetail(error.detail, `HTTP error! status: ${response.status}`));
+      throw new Error(formatErrorDetail(error.detail, UNEXPECTED));
     }
 
     return response.json();
@@ -270,7 +287,7 @@ class ApiClient {
       const error = await response.json().catch(() => ({
         detail: response.statusText,
       }));
-      throw new Error(formatErrorDetail(error.detail, `HTTP error! status: ${response.status}`));
+      throw new Error(formatErrorDetail(error.detail, UNEXPECTED));
     }
 
     return response.json();
@@ -291,18 +308,24 @@ class ApiClient {
   }
 
   async retryGeneration(generationId: string): Promise<GenerationResponse> {
+    this.stopped.delete(generationId);
     return this.request<GenerationResponse>(`/generate/${generationId}/retry`, {
       method: 'POST',
     });
   }
 
+  /** Sounds stopped by the person: the one heard before comes back, and must not play by itself. */
+  readonly stopped = new Set<string>();
+
   async cancelGeneration(generationId: string): Promise<{ message: string }> {
+    this.stopped.add(generationId);
     return this.request<{ message: string }>(`/generate/${generationId}/cancel`, {
       method: 'POST',
     });
   }
 
   async regenerateGeneration(generationId: string): Promise<GenerationResponse> {
+    this.stopped.delete(generationId);
     return this.request<GenerationResponse>(`/generate/${generationId}/regenerate`, {
       method: 'POST',
     });
@@ -366,7 +389,7 @@ class ApiClient {
       const error = await response.json().catch(() => ({
         detail: response.statusText,
       }));
-      throw new Error(formatErrorDetail(error.detail, `HTTP error! status: ${response.status}`));
+      throw new Error(formatErrorDetail(error.detail, UNEXPECTED));
     }
 
     return response.blob();
@@ -383,7 +406,7 @@ class ApiClient {
       const error = await response.json().catch(() => ({
         detail: response.statusText,
       }));
-      throw new Error(formatErrorDetail(error.detail, `HTTP error! status: ${response.status}`));
+      throw new Error(formatErrorDetail(error.detail, UNEXPECTED));
     }
 
     return response.blob();
@@ -409,7 +432,7 @@ class ApiClient {
       const error = await response.json().catch(() => ({
         detail: response.statusText,
       }));
-      throw new Error(formatErrorDetail(error.detail, `HTTP error! status: ${response.status}`));
+      throw new Error(formatErrorDetail(error.detail, UNEXPECTED));
     }
 
     return response.json();
@@ -454,7 +477,7 @@ class ApiClient {
       const error = await response.json().catch(() => ({
         detail: response.statusText,
       }));
-      throw new Error(formatErrorDetail(error.detail, `HTTP error! status: ${response.status}`));
+      throw new Error(formatErrorDetail(error.detail, UNEXPECTED));
     }
 
     return response.json();
@@ -462,9 +485,7 @@ class ApiClient {
 
   // Captures
   async listCaptures(limit = 50, offset = 0): Promise<CaptureListResponse> {
-    return this.request<CaptureListResponse>(
-      `/captures?limit=${limit}&offset=${offset}`,
-    );
+    return this.request<CaptureListResponse>(`/captures?limit=${limit}&offset=${offset}`);
   }
 
   async getCapture(captureId: string): Promise<CaptureResponse> {
@@ -491,7 +512,7 @@ class ApiClient {
       const error = await response.json().catch(() => ({
         detail: response.statusText,
       }));
-      throw new Error(formatErrorDetail(error.detail, `HTTP error! status: ${response.status}`));
+      throw new Error(formatErrorDetail(error.detail, UNEXPECTED));
     }
     return response.json();
   }
@@ -502,10 +523,7 @@ class ApiClient {
     });
   }
 
-  async refineCapture(
-    captureId: string,
-    body: CaptureRefineRequest,
-  ): Promise<CaptureResponse> {
+  async refineCapture(captureId: string, body: CaptureRefineRequest): Promise<CaptureResponse> {
     return this.request<CaptureResponse>(`/captures/${captureId}/refine`, {
       method: 'POST',
       body: JSON.stringify(body),
@@ -546,9 +564,7 @@ class ApiClient {
     return this.request<GenerationSettings>('/settings/generation');
   }
 
-  async updateGenerationSettings(
-    patch: GenerationSettingsUpdate,
-  ): Promise<GenerationSettings> {
+  async updateGenerationSettings(patch: GenerationSettingsUpdate): Promise<GenerationSettings> {
     return this.request<GenerationSettings>('/settings/generation', {
       method: 'PUT',
       body: JSON.stringify(patch),
@@ -560,9 +576,7 @@ class ApiClient {
     return this.request<MCPClientBindingListResponse>('/mcp/bindings');
   }
 
-  async upsertMCPBinding(
-    data: MCPClientBindingUpsert,
-  ): Promise<MCPClientBinding> {
+  async upsertMCPBinding(data: MCPClientBindingUpsert): Promise<MCPClientBinding> {
     return this.request<MCPClientBinding>('/mcp/bindings', {
       method: 'PUT',
       body: JSON.stringify(data),
@@ -570,10 +584,9 @@ class ApiClient {
   }
 
   async deleteMCPBinding(clientId: string): Promise<{ deleted: string }> {
-    return this.request<{ deleted: string }>(
-      `/mcp/bindings/${encodeURIComponent(clientId)}`,
-      { method: 'DELETE' },
-    );
+    return this.request<{ deleted: string }>(`/mcp/bindings/${encodeURIComponent(clientId)}`, {
+      method: 'DELETE',
+    });
   }
 
   // Model Management
@@ -583,7 +596,9 @@ class ApiClient {
   }
 
   async getModelStatus(): Promise<ModelStatusListResponse> {
-    return this.request<ModelStatusListResponse>('/models/status');
+    const status = await this.request<ModelStatusListResponse>('/models/status');
+    rememberAdded(status.models);
+    return status;
   }
 
   async getModelsCacheDir(): Promise<{ path: string }> {
@@ -616,6 +631,22 @@ class ApiClient {
     });
     console.log('[API] triggerModelDownload response:', result);
     return result;
+  }
+
+  /** What a model is and allows, before adding it. */
+  async lookAtModel(data: AddModelRequest): Promise<AddedModel> {
+    return this.request<AddedModel>('/models/added/look', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+  }
+
+  async addModel(data: AddModelRequest, key?: string): Promise<AddedModel> {
+    return this.request<AddedModel>('/models/added', {
+      method: 'POST',
+      headers: key ? { 'X-Server-Key': key } : undefined,
+      body: JSON.stringify(data),
+    });
   }
 
   async deleteModel(modelName: string): Promise<{ message: string }> {
@@ -880,7 +911,7 @@ class ApiClient {
       const error = await response.json().catch(() => ({
         detail: response.statusText,
       }));
-      throw new Error(formatErrorDetail(error.detail, `HTTP error! status: ${response.status}`));
+      throw new Error(formatErrorDetail(error.detail, UNEXPECTED));
     }
 
     return response.blob();
@@ -935,6 +966,14 @@ class ApiClient {
     );
   }
 
+  /** Change the timbre of a finished sound without generating it again. An empty chain is the natural voice. */
+  async setTimbre(generationId: string, chain: EffectConfig[]): Promise<GenerationVersionResponse> {
+    return this.request<GenerationVersionResponse>(`/generations/${generationId}/timbre`, {
+      method: 'PUT',
+      body: JSON.stringify({ effects_chain: chain }),
+    });
+  }
+
   async setDefaultVersion(
     generationId: string,
     versionId: string,
@@ -977,7 +1016,7 @@ class ApiClient {
       const error = await response.json().catch(() => ({
         detail: response.statusText,
       }));
-      throw new Error(formatErrorDetail(error.detail, `HTTP error! status: ${response.status}`));
+      throw new Error(formatErrorDetail(error.detail, UNEXPECTED));
     }
 
     return response.blob();

@@ -117,13 +117,13 @@ export function AudioPlayer() {
 
         const wavesurfer = WaveSurfer.create({
           container,
-          waveColor: getCSSVar('--muted'),
-          progressColor: getCSSVar('--accent'),
-          cursorColor: getCSSVar('--accent'),
+          waveColor: getCSSVar('--input'),
+          progressColor: getCSSVar('--sound'),
+          cursorColor: getCSSVar('--sound'),
           cursorWidth: 3,
           barWidth: 2,
           barRadius: 2,
-          height: 80,
+          height: 36,
           normalize: true,
           interact: true,
           dragToSeek: { debounceTime: 0 },
@@ -387,9 +387,12 @@ export function AudioPlayer() {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.code !== 'Space') return;
-      // Ignore if user is typing in an input/textarea
-      const tag = (e.target as HTMLElement)?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || (e.target as HTMLElement)?.isContentEditable) {
+      // Space types in a field and presses the control that has the focus: it is ours only elsewhere
+      const target = e.target as HTMLElement | null;
+      if (
+        target?.isContentEditable ||
+        target?.closest?.('input, textarea, select, button, a, [role], [tabindex]')
+      ) {
         return;
       }
       if (audioUrl && duration > 0 && wavesurferRef.current) {
@@ -534,8 +537,8 @@ export function AudioPlayer() {
   }
 
   return (
-    <div className="fixed bottom-0 left-0 right-0 border-t bg-background/95 backdrop-blur supports-backdrop-filter:bg-background/60 z-50">
-      <div className="container mx-auto px-4 py-3 max-w-7xl">
+    <div className="relative z-50 shrink-0 border-t bg-card">
+      <div className="container mx-auto px-4 py-2 max-w-7xl">
         <div className="flex items-center gap-4">
           {/* Play/Pause Button */}
           <Button
@@ -543,7 +546,7 @@ export function AudioPlayer() {
             size="icon"
             onClick={handlePlayPause}
             disabled={isLoading || duration === 0}
-            className={`shrink-0 -mt-2 ${isPlaying ? 'bg-accent text-accent-foreground' : ''}`}
+            className={`shrink-0 ${isPlaying ? 'bg-sound text-sound-foreground hover:bg-sound/90' : ''}`}
             title={duration === 0 && !isLoading ? 'Audio not loaded' : ''}
             aria-label={
               duration === 0 && !isLoading ? 'Audio not loaded' : isPlaying ? 'Pause' : 'Play'
@@ -558,7 +561,7 @@ export function AudioPlayer() {
 
           {/* Waveform */}
           <div className="flex-1 min-w-0 flex flex-col gap-1">
-            <div ref={waveformRef} className="w-full min-h-[80px] select-none" />
+            <div ref={waveformRef} className="w-full min-h-[36px] select-none" />
             <Slider
               value={duration > 0 ? [(currentTime / duration) * 100] : [0]}
               onValueChange={handleSeek}
@@ -574,9 +577,9 @@ export function AudioPlayer() {
 
           {/* Time Display */}
           <div className="flex items-center gap-2 text-sm text-muted-foreground shrink-0 min-w-[100px]">
-            <span className="font-mono">{formatAudioDuration(currentTime)}</span>
+            <span className="tabular-nums">{formatAudioDuration(currentTime)}</span>
             <span>/</span>
-            <span className="font-mono">{formatAudioDuration(duration)}</span>
+            <span className="tabular-nums">{formatAudioDuration(duration)}</span>
           </div>
 
           {/* Loop Button */}

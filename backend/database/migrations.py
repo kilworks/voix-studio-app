@@ -163,6 +163,8 @@ def _migrate_profiles(engine, inspector, tables: set[str]) -> None:
         _add_column(engine, "profiles", "personality TEXT", "personality")
     if "recommended_model" not in columns:
         _add_column(engine, "profiles", "recommended_model VARCHAR", "recommended_model")
+    if "included" not in columns:
+        _add_column(engine, "profiles", "included BOOLEAN NOT NULL DEFAULT 0", "included")
 
 
 def _migrate_generations(engine, inspector, tables: set[str]) -> None:
@@ -190,6 +192,8 @@ def _migrate_generations(engine, inspector, tables: set[str]) -> None:
         )
     if "generation_seconds" not in columns:
         _add_column(engine, "generations", "generation_seconds FLOAT", "generation_seconds")
+    if "effects_chain" not in columns:
+        _add_column(engine, "generations", "effects_chain TEXT", "effects_chain")
 
 
 def _migrate_effect_presets(engine, inspector, tables: set[str]) -> None:

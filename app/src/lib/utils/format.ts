@@ -1,3 +1,4 @@
+import { addedName } from '@/lib/addedModels';
 import { formatDistance } from 'date-fns';
 import { es, fr, ja, zhCN, zhTW } from 'date-fns/locale';
 import i18n from '@/i18n';
@@ -67,7 +68,7 @@ const ENGINE_DISPLAY_NAMES: Record<string, string> = {
 };
 
 export function formatEngineName(engine?: string, modelSize?: string): string {
-  const name = ENGINE_DISPLAY_NAMES[engine ?? 'qwen'] ?? engine ?? 'Qwen';
+  const name = ENGINE_DISPLAY_NAMES[engine ?? 'qwen'] ?? (engine ? addedName(engine) : 'Qwen');
   if (engine === 'qwen' && modelSize) {
     return `${name} ${modelSize}`;
   }

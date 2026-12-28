@@ -225,6 +225,15 @@ def render() -> str:
         out.append(f"**{label}:** " + (", ".join(f"{r[0]} {r[1]} ({r[2]})" for r in found) or "none"))
         out.append("")
     out += [
+        "## Fonts of the interface",
+        "",
+        "Archivo Black and Inter, in `app/src/assets/fonts`, under the SIL Open Font License 1.1",
+        "(`legal/OFL-1.1.txt`):",
+        "",
+        "```text",
+        (ROOT / "legal" / "OFL-1.1.txt").read_text(encoding="utf-8").strip(),
+        "```",
+        "",
         f"## Python sidecar ({len(py)} packages)",
         "",
         table(py),

@@ -19,7 +19,9 @@ class GameLinesTest(unittest.TestCase):
     def test_parse_rejects_bad_and_duplicate_ids(self):
         rows = game_lines.parse("a.csv", "identifiant;personnage;texte;ton\na1;X;Hi;énervé\nA1;X;Hi;\n../x;X;Hi;\nCON;X;Hi;\n".encode())
         self.assertEqual([r.get("rejected", False) for r in rows], [False, True, True, True])
-        self.assertEqual(game_lines.tone_name(rows[0]["tone"]), "angry")
+        self.assertEqual(game_lines.tone_name("Calme"), "calm")
+        for never in ("laugh", "angry", "rire"):  # the models cannot do them: not offered, not accepted
+            self.assertIsNone(game_lines.tone_name(never))
         self.assertIsNone(game_lines.tone_name("sleepy"))
 
     def test_project_name_cannot_leave_the_folder(self):
@@ -48,11 +50,32 @@ class GameLinesTest(unittest.TestCase):
         self.assertEqual(list((config.get_data_dir() / "backends").rglob("*.exe")), [])
 
     def test_the_model_follows_the_card_memory(self):
-        from backend.services import gpu_setup
+        from backend.services import cuda, gpu_setup
 
-        self.assertEqual(gpu_setup.recommended_size(("8 GB card", 8192, 8.6)), "1.7B")
-        self.assertEqual(gpu_setup.recommended_size(("6 GB card", 6144, 7.5)), "0.6B")
-        self.assertEqual(gpu_setup.recommended_size(None), "0.6B")
+        usable = ("24 GB card", 24576, 8.9, "576.02")
+        with mock.patch.object(cuda, "get_cuda_binary_path", lambda: None):  # nothing installed: the processor computes
+            self.assertEqual(gpu_setup.recommended_size(usable), "0.6B")
+        with mock.patch.object(cuda, "is_cuda_active", lambda: True):
+            self.assertEqual(gpu_setup.recommended_size(usable), "1.7B")
+            self.assertEqual(gpu_setup.recommended_size(("8 GB card", 8192, 8.6, "576.02")), "1.7B")
+            self.assertEqual(gpu_setup.recommended_size(("6 GB card", 6144, 7.5, "576.02")), "0.6B")
+            self.assertEqual(gpu_setup.recommended_size(None), "0.6B")
+
+    def test_the_large_model_warns_where_it_can_fill_the_memory(self):
+        import asyncio
+
+        from backend.routes.cuda import get_gpu_setup
+        from backend.services import setup
+
+        def warned(sold_gb, variant="cpu"):
+            seen = sold_gb * 1024 - 300  # Windows keeps a little for itself
+            with mock.patch.object(setup, "_ram_total_mb", lambda: seen), mock.patch.dict("os.environ", VOICEBOX_BACKEND_VARIANT=variant):
+                return asyncio.run(get_gpu_setup())["large_model_ram_gb"]
+
+        self.assertEqual([warned(gb) for gb in (8, 16, 24, 32)], [8, 16, None, None])
+        self.assertIsNone(warned(16, "cuda"))  # the card holds the model
+        with mock.patch.object(setup, "_ram_total_mb", lambda: None):
+            self.assertIsNone(asyncio.run(get_gpu_setup())["large_model_ram_gb"])
 
     def test_the_pack_next_to_the_installer_is_found(self):
         from pathlib import Path

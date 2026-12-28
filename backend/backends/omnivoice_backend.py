@@ -26,15 +26,14 @@ plus Arabic via the ISO 639-3 code ``arb``. OmniVoice supports far more, but
 exposing them means widening the language enum across the API and frontend.
 """
 
-import asyncio
 import gc
 import logging
 import sys
-import threading
 from typing import Any, Optional, Tuple
 
 import numpy as np
 
+from ..utils.model_lock import MODEL_LOCK, alone, load_alone, run_alone
 from .base import (
     combine_voice_prompts as _combine_voice_prompts,
     empty_device_cache,
@@ -104,10 +103,6 @@ class OmniVoiceBackend:
         self.model_size = "default"  # OmniVoice ships a single checkpoint
         self._device = None
         self._asr_loaded = False
-        self._model_load_lock = asyncio.Lock()
-        # A threading lock, not an asyncio one: _ensure_asr runs inside the
-        # worker thread that asyncio.to_thread spawns, not on the event loop.
-        self._asr_load_lock = threading.Lock()
 
     def _get_device(self) -> str:
         # MPS is allowed: from_pretrained keeps the audio tokenizer on CPU
@@ -134,13 +129,7 @@ class OmniVoiceBackend:
         if self.model is not None:
             return
 
-        # Both create_voice_prompt() and generate() call this, so two requests
-        # arriving together can clear the check above before either assigns
-        # self.model. At 3.3 GB a duplicate load is an OOM, not just waste.
-        async with self._model_load_lock:
-            if self.model is not None:
-                return
-            await asyncio.to_thread(self._load_model_sync)
+        await load_alone(self, self.is_loaded, self._load_model_sync)
 
     def _load_model_sync(self) -> None:
         model_name = "omnivoice"
@@ -179,6 +168,7 @@ class OmniVoiceBackend:
 
         logger.info("OmniVoice loaded successfully")
 
+    @alone
     def unload_model(self) -> None:
         if self.model is not None:
             device = self.device
@@ -211,7 +201,7 @@ class OmniVoiceBackend:
         # workers, so both can clear the check above before either sets the
         # flag. Whisper large-v3-turbo is ~1.6 GB; loading it twice is the same
         # class of waste the model load lock exists to prevent.
-        with self._asr_load_lock:
+        with MODEL_LOCK:
             if self._asr_loaded:
                 return
             logger.info("Loading OmniVoice ASR for reference transcription...")
@@ -265,7 +255,7 @@ class OmniVoiceBackend:
                 "ref_rms": float(prompt.ref_rms),
             }
 
-        encoded = await asyncio.to_thread(_encode_sync)
+        encoded = await run_alone(_encode_sync)
 
         if cache_key:
             cache_voice_prompt(cache_key, encoded)
@@ -337,7 +327,7 @@ class OmniVoiceBackend:
 
             return audios[0], self.sample_rate
 
-        return await asyncio.to_thread(_generate_sync)
+        return await run_alone(_generate_sync)
 
     def _rebuild_clone_prompt(self, voice_prompt: dict):
         """Turn a cached prompt dict back into OmniVoice's dataclass.

@@ -11,6 +11,7 @@ from pathlib import Path
 import numpy as np
 
 from ..tuning import CLOSE, MIN_SPEECH_S, SEVERAL_SPEAKERS_BELOW as SEVERAL_BELOW, VERY_CLOSE
+from ..utils.model_lock import MODEL_LOCK, alone
 
 RATE = 16000
 # shipped with the build; a source checkout fetches it once
@@ -25,20 +26,25 @@ def _encoder():
 
     from ..utils.hf_offline_patch import force_offline_if_cached
 
-    encoder = VoiceEncoder()
     try:
         weights = BUNDLED if BUNDLED.is_file() else hf_hub_download("ResembleAI/chatterbox", "ve.safetensors", local_files_only=True)
     except Exception:  # first use: 6 MB, fetched once because the person added a recording
         with force_offline_if_cached(False, "voice encoder"):
             weights = hf_hub_download("ResembleAI/chatterbox", "ve.safetensors")
-    encoder.load_state_dict(load_file(weights))
-    return encoder.eval()
+    with MODEL_LOCK:  # never during the download
+        encoder = VoiceEncoder()
+        encoder.load_state_dict(load_file(weights))
+        return encoder.eval()
 
 
 def _embed(audio: np.ndarray) -> np.ndarray:
+    return _vector(_encoder(), audio)
+
+
+@alone
+def _vector(encoder, audio: np.ndarray) -> np.ndarray:
     import torch
 
-    encoder = _encoder()
     threads = torch.get_num_threads()
     # one thread: this small LSTM took 16 s on 12 threads and 0.1 s on one (measured, Windows)
     torch.set_num_threads(1)
@@ -69,6 +75,16 @@ def several_speakers(path) -> bool:
         return False
     a, b = windows[group].mean(0), windows[~group].mean(0)
     return float(a @ b / np.linalg.norm(a) / np.linalg.norm(b)) < SEVERAL_BELOW
+
+
+def same_voice(audio: np.ndarray, rate: int, reference: str) -> bool:
+    """Whether a sound is spoken by the voice of a recording. Too short to tell counts as no."""
+    import librosa
+
+    sound = librosa.resample(audio, orig_sr=rate, target_sr=RATE)
+    if len(librosa.effects.trim(sound, top_db=30)[0]) < MIN_SPEECH_S * RATE:
+        return False
+    return float(_embed(sound) @ _embed(_load(reference))) >= CLOSE
 
 
 @lru_cache(maxsize=2048)

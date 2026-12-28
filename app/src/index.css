@@ -1,10 +1,31 @@
 @import "tailwindcss" source(".");
 @import "loaders.css/loaders.min.css";
 
+@font-face {
+  font-family: "Archivo Black";
+  src: url("./assets/fonts/archivo-black-latin.woff2") format("woff2");
+  font-weight: 400;
+  font-display: block;
+}
+@font-face {
+  font-family: "Inter";
+  src: url("./assets/fonts/inter-latin.woff2") format("woff2");
+  font-weight: 400 800;
+  font-display: block;
+}
+
 @theme {
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 10px;
+  --radius-xl: 16px;
+
+  --font-sans: "Inter", "Segoe UI", sans-serif;
+  /* titles and the names of the characters */
+  --font-display: "Archivo Black", "Arial Black", sans-serif;
+
+  --color-sound: hsl(var(--sound));
+  --color-sound-foreground: hsl(var(--sound-foreground));
 
   --color-background: hsl(var(--background));
   --color-foreground: hsl(var(--foreground));
@@ -34,69 +55,36 @@
   --color-input: hsl(var(--input));
   --color-ring: hsl(var(--ring));
   --color-sidebar: hsl(var(--sidebar));
-
-  --color-chart-1: hsl(var(--chart-1));
-  --color-chart-2: hsl(var(--chart-2));
-  --color-chart-3: hsl(var(--chart-3));
-  --color-chart-4: hsl(var(--chart-4));
-  --color-chart-5: hsl(var(--chart-5));
 }
 
+/* One look, the one of the public page: black, wide diagonal stripes, bright green.
+   background: a panel laid on the stripes. card: a black well inside a panel. accent and sound: what is chosen,
+   what acts and what plays. input is lighter than on the page, so the edge of a field stays visible (3:1). */
 :root {
-  --background: 0 0% 95%;
-  --foreground: 0 0% 5%;
-  --card: 0 0% 97%;
-  --card-foreground: 0 0% 5%;
-  --popover: 0 0% 97%;
-  --popover-foreground: 0 0% 5%;
-  --primary: 43 55% 58%;
-  --primary-foreground: 0 0% 100%;
-  --secondary: 0 0% 92%;
-  --secondary-foreground: 0 0% 11%;
-  --muted: 0 0% 90%;
-  --muted-foreground: 0 0% 47%;
-  --accent: 43 55% 58%;
-  --accent-foreground: 0 0% 100%;
-  --destructive: 0 84.2% 60.2%;
-  --destructive-foreground: 0 0% 98%;
-  --border: 0 0% 85%;
-  --input: 0 0% 88%;
-  --ring: 0 0% 5%;
-  --sidebar: 0 0% 92%;
-  --radius: 0.5rem;
-  --chart-1: 12 76% 61%;
-  --chart-2: 173 58% 39%;
-  --chart-3: 197 37% 24%;
-  --chart-4: 43 74% 66%;
-  --chart-5: 27 87% 67%;
-}
-
-.dark {
-  --background: 0 0% 6%;
-  --foreground: 0 0% 95%;
-  --card: 0 0% 8%;
-  --card-foreground: 0 0% 95%;
-  --popover: 0 0% 8%;
-  --popover-foreground: 0 0% 95%;
-  --primary: 0 0% 18%;
-  --primary-foreground: 0 0% 95%;
-  --secondary: 0 0% 12%;
-  --secondary-foreground: 0 0% 95%;
-  --muted: 0 0% 12%;
-  --muted-foreground: 0 0% 60%;
-  --accent: 43 50% 45%;
-  --accent-foreground: 0 0% 95%;
-  --destructive: 0 62.8% 50%;
-  --destructive-foreground: 0 0% 95%;
-  --border: 0 0% 12%;
-  --input: 0 0% 12%;
-  --ring: 0 0% 40%;
-  --sidebar: 0 0% 4%;
-  --chart-1: 220 70% 50%;
-  --chart-2: 160 60% 45%;
-  --chart-3: 30 80% 55%;
-  --chart-4: 280 65% 60%;
-  --chart-5: 340 75% 55%;
+  --background: 140.0 13.0% 9.0%; /* #141a16 */
+  --foreground: 138.5 39.4% 93.5%; /* #e8f5ec */
+  --card: 140.0 12.0% 4.9%; /* #0b0e0c */
+  --popover: 140.0 14.8% 12.0%; /* #1a231d */
+  --primary: 104.5 97.4% 54.1%; /* #53fc18 */
+  --secondary: 140.0 14.8% 12.0%; /* #1a231d */
+  --muted: 140.0 14.8% 12.0%; /* #1a231d */
+  --accent: 104.5 97.4% 54.1%; /* #53fc18 */
+  --destructive: 13.3 79.7% 84.5%; /* #f7c6b8 */
+  --border: 150.0 14.3% 16.5%; /* #24302a */
+  --input: 144.0 11.6% 42.2%; /* #5f7869 */
+  --ring: 0.0 0.0% 100.0%; /* #ffffff */
+  --sidebar: 140.0 12.0% 4.9%; /* #0b0e0c */
+  --sound: 104.5 97.4% 54.1%; /* #53fc18 */
+  --card-foreground: 138.5 39.4% 93.5%; /* #e8f5ec */
+  --popover-foreground: 138.5 39.4% 93.5%; /* #e8f5ec */
+  --primary-foreground: 140.0 12.0% 4.9%; /* #0b0e0c */
+  --secondary-foreground: 138.5 39.4% 93.5%; /* #e8f5ec */
+  --muted-foreground: 139.1 12.9% 66.7%; /* #9fb5a6 */
+  --accent-foreground: 140.0 12.0% 4.9%; /* #0b0e0c */
+  --destructive-foreground: 6.7 74.1% 16.7%; /* #4a120b */
+  --sound-foreground: 140.0 12.0% 4.9%; /* #0b0e0c */
+  --radius: 6px;
+  color-scheme: dark;
 }
 
 @layer base {
@@ -108,15 +96,43 @@
     @apply overflow-hidden;
   }
   body {
-    @apply bg-background text-foreground;
+    @apply bg-sidebar font-medium text-foreground;
+    background-image: repeating-linear-gradient(
+      135deg,
+      hsl(var(--accent) / 0.05) 0 14px,
+      transparent 14px 28px
+    );
   }
-  /* Hide scrollbars globally */
+  h1 {
+    @apply font-display text-white;
+  }
+  /* Archivo Black has one weight: a faked bold smears it */
+  h1,
+  .font-display {
+    font-synthesis: none;
+  }
+  /* A thin bar wherever there is more to see: nothing says so when it is hidden */
   * {
-    scrollbar-width: none; /* Firefox */
-    -ms-overflow-style: none; /* IE and Edge */
+    scrollbar-width: thin;
+    scrollbar-color: hsl(var(--input)) transparent;
   }
-  *::-webkit-scrollbar {
-    display: none; /* Chrome, Safari, Opera */
+  ::selection {
+    background: hsl(var(--sound));
+    color: hsl(var(--sound-foreground));
+  }
+  /* On the green of what is chosen, the white ring would not show */
+  .on-accent {
+    --color-ring: hsl(var(--accent-foreground));
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
   }
 }
 
@@ -174,15 +190,10 @@
   opacity: 0;
 }
 
-.dark .sidebar-logo {
-  filter: drop-shadow(0 0 6px hsl(var(--accent) / 0.5))
-    drop-shadow(0 0 14px hsl(var(--accent) / 0.35)) drop-shadow(0 0 28px hsl(var(--accent) / 0.2));
-}
-
 /* react-loaders */
 .line-scale-pulse-out-rapid > div,
 .line-scale > div {
-  background-color: hsl(var(--accent)) !important;
+  background-color: hsl(var(--sound)) !important;
 }
 
 .loader-hidden {
@@ -192,4 +203,13 @@
 .loader-hidden > div > div {
   animation-play-state: paused !important;
   background-color: hsl(var(--muted-foreground)) !important;
+}
+
+.working-bar {
+  animation: working 1.6s ease-in-out infinite alternate;
+}
+@keyframes working {
+  to {
+    transform: translateX(200%);
+  }
 }

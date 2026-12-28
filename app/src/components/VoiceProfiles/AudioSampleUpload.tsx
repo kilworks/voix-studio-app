@@ -51,8 +51,6 @@ export function AudioSampleUpload({
             className="hidden"
           />
           <div
-            role="button"
-            tabIndex={0}
             onDragOver={(e) => {
               e.preventDefault();
               setIsDragging(true);
@@ -67,12 +65,6 @@ export function AudioSampleUpload({
               const droppedFile = e.dataTransfer.files?.[0];
               if (droppedFile?.type.startsWith('audio/')) {
                 onFileChange(droppedFile);
-              }
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                fileInputRef.current?.click();
               }
             }}
             className={`flex flex-col items-center justify-center gap-4 p-4 border-2 rounded-lg transition-colors min-h-[180px] ${

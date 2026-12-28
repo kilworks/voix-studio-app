@@ -64,7 +64,7 @@ from typing import Any
 import numpy as np
 import soundfile as sf
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request
-from fastapi.exception_handlers import http_exception_handler, request_validation_exception_handler
+from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, PlainTextResponse, Response
 from pydantic import BaseModel, Field, ValidationError
@@ -73,6 +73,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from ..database import get_db
 from ..services import voices as voices_service
+from ..utils import problems
 from ..utils.ffmpeg import tool_env
 from ..utils.speakable import to_speakable
 
@@ -271,6 +272,8 @@ def resolve_model(model: str, profile) -> tuple[str, str | None]:
 
     if not engine_has_model_sizes(engine):
         return engine, None
+    if advised := profiles.default_model_size(profile, engine):
+        return engine, advised
     # Bare engine name: the first registered variant is that engine's default size.
     default_cfg = next(c for c in get_tts_model_configs() if c.engine == engine)
     return engine, default_cfg.model_size
@@ -357,11 +360,11 @@ def _voice_choices_hint(db: Session, limit: int = 20) -> str:
 
 
 def _compatible_engines(profile) -> list[str]:
-    from ..backends import TTS_ENGINES
+    from ..backends import TTS_ENGINES, get_tts_model_configs
     from ..services import profiles
 
     compatible = []
-    for engine in TTS_ENGINES:
+    for engine in (*TTS_ENGINES, *(c.engine for c in get_tts_model_configs() if c.added)):
         try:
             profiles.validate_profile_engine(profile, engine)
         except ValueError:
@@ -418,7 +421,7 @@ async def _create_speech(request: Request, db: Session) -> Response:
     )
     from ..mcp_server.resolve import resolve_profile
     from ..services import profiles
-    from ..services.generation import release_generation_memory
+    from ..services.generation import on_card_or_processor, release_generation_memory
     from ..utils.chunked_tts import generate_chunked
 
     try:
@@ -497,17 +500,7 @@ async def _create_speech(request: Request, db: Session) -> Response:
             param="model",
             code="model_not_downloaded",
         ) from exc
-    await load_engine_model(engine, model_size or "default")
     tts_model = get_tts_backend_for_engine(engine)
-
-    if preset is not None:
-        voice_prompt = {
-            "voice_type": "preset",
-            "preset_engine": preset["engine"],
-            "preset_voice_id": preset["voice_id"],
-        }
-    else:
-        voice_prompt = await profiles.create_voice_prompt_for_profile(str(profile.id), db, engine=engine)
 
     trim_fn = None
     runaway_detector = None
@@ -520,9 +513,17 @@ async def _create_speech(request: Request, db: Session) -> Response:
 
         runaway_detector = has_tts_runaway
 
-    started = time.monotonic()
-    try:
-        audio, sample_rate = await generate_chunked(
+    async def speak():
+        await load_engine_model(engine, model_size or "default")
+        if preset is not None:
+            voice_prompt = {
+                "voice_type": "preset",
+                "preset_engine": preset["engine"],
+                "preset_voice_id": preset["voice_id"],
+            }
+        else:
+            voice_prompt = await profiles.create_voice_prompt_for_profile(str(profile.id), db, engine=engine)
+        return await generate_chunked(
             tts_model,
             text,
             voice_prompt,
@@ -531,6 +532,10 @@ async def _create_speech(request: Request, db: Session) -> Response:
             trim_fn=trim_fn,
             runaway_detector=runaway_detector,
         )
+
+    started = time.monotonic()
+    try:
+        audio, sample_rate = await on_card_or_processor(speak)
     finally:
         release_generation_memory(tts_model)
 
@@ -544,7 +549,7 @@ async def _create_speech(request: Request, db: Session) -> Response:
         except ValueError:
             effects_chain = None
         if effects_chain:
-            audio = apply_effects(audio, sample_rate, effects_chain)
+            audio = await asyncio.to_thread(apply_effects, audio, sample_rate, effects_chain)
 
     from ..utils.audio import normalize_audio
 
@@ -792,7 +797,7 @@ def _v1_endpoints() -> list[str]:
 
 async def _v1_http_error(request: Request, exc: StarletteHTTPException):
     if not _is_v1(request):
-        return await http_exception_handler(request, exc)
+        return await problems.http_error(request, exc)
     detail = exc.detail if isinstance(exc.detail, str) else str(exc.detail)
     code = None
     if exc.status_code == 404 and detail == "Not Found":

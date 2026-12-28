@@ -1,10 +1,11 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Edit2, Mic, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { useNavigate } from '@tanstack/react-router';
 import { useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import * as z from 'zod';
-import { EffectsChainEditor } from '@/components/Effects/EffectsChainEditor';
+import { TimbrePanel } from '@/components/Studio/TimbrePanel';
 import { Button } from '@/components/ui/button';
 import {
   Form,
@@ -28,16 +29,14 @@ import { SampleList } from '@/components/VoiceProfiles/SampleList';
 import { apiClient } from '@/lib/api/client';
 import type { EffectConfig } from '@/lib/api/types';
 import { LANGUAGE_CODES, LANGUAGE_OPTIONS, type LanguageCode } from '@/lib/constants/languages';
-import { BOTTOM_SAFE_AREA_PADDING } from '@/lib/constants/ui';
 import {
   useDeleteAvatar,
   useProfile,
   useUpdateProfile,
   useUploadAvatar,
 } from '@/lib/hooks/useProfiles';
-import { cn } from '@/lib/utils/cn';
-import { usePlayerStore } from '@/stores/playerStore';
 import { useServerStore } from '@/stores/serverStore';
+import { useStudioStore } from '@/stores/studioStore';
 
 function makeProfileSchema(t: (key: string) => string) {
   return z.object({
@@ -60,8 +59,8 @@ interface VoiceInspectorProps {
 export function VoiceInspector({ profileId }: VoiceInspectorProps) {
   const { t } = useTranslation();
   const { data: profile } = useProfile(profileId);
-  const audioUrl = usePlayerStore((state) => state.audioUrl);
-  const isPlayerVisible = !!audioUrl;
+  const navigate = useNavigate();
+  const speakWith = useStudioStore((state) => state.change);
   const updateProfile = useUpdateProfile();
   const uploadAvatar = useUploadAvatar();
   const deleteAvatar = useDeleteAvatar();
@@ -217,9 +216,21 @@ export function VoiceInspector({ profileId }: VoiceInspectorProps) {
 
   return (
     <div className="h-full flex flex-col overflow-hidden">
-      <div className={cn('flex-1 overflow-y-auto', isPlayerVisible && BOTTOM_SAFE_AREA_PADDING)}>
+      <div className="flex-1 overflow-y-auto">
         <Form {...form}>
           <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-0">
+            <div className="px-5 pt-5">
+              <Button
+                type="button"
+                className="w-full"
+                onClick={() => {
+                  speakWith({ profileId, chain: null });
+                  navigate({ to: '/' });
+                }}
+              >
+                {t('voiceInspector.speak')}
+              </Button>
+            </div>
             {/* Avatar */}
             <div className="flex justify-center pt-5 pb-3">
               <div className="relative group">
@@ -237,14 +248,16 @@ export function VoiceInspector({ profileId }: VoiceInspectorProps) {
                 </div>
                 <button
                   type="button"
+                  aria-label={t('profileForm.avatar.choose')}
                   onClick={() => avatarInputRef.current?.click()}
-                  className="absolute inset-0 rounded-full bg-accent/60 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center cursor-pointer"
+                  className="absolute inset-0 rounded-full bg-accent/60 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity flex items-center justify-center cursor-pointer"
                 >
                   <Edit2 className="h-5 w-5 text-accent-foreground" />
                 </button>
                 {avatarPreview && (
                   <button
                     type="button"
+                    aria-label={t('profileForm.avatar.remove')}
                     onClick={handleRemoveAvatar}
                     disabled={deleteAvatar.isPending}
                     className="absolute bottom-0 right-0 h-5 w-5 rounded-full bg-background/60 backdrop-blur-sm text-muted-foreground flex items-center justify-center hover:bg-background/80 hover:text-foreground transition-colors shadow-sm border border-border/50"
@@ -323,17 +336,13 @@ export function VoiceInspector({ profileId }: VoiceInspectorProps) {
 
               {/* Effects */}
               <div className="space-y-2">
-                <FormLabel>{t('profileForm.fields.defaultEffects')}</FormLabel>
-                <p className="text-xs text-muted-foreground">
-                  {t('voiceInspector.defaultEffectsHint')}
-                </p>
-                <EffectsChainEditor
-                  value={effectsChain}
+                <TimbrePanel
+                  chain={effectsChain}
+                  voice={profile?.name ?? ''}
                   onChange={(chain) => {
                     setEffectsChain(chain);
                     setEffectsDirty(true);
                   }}
-                  compact
                 />
               </div>
 

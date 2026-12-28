@@ -23,20 +23,17 @@ import numpy as np
 import torch
 
 from . import TTSBackend, LANGUAGE_CODE_TO_NAME
+from ..utils.model_lock import alone, load_alone
 from .base import (
+    run_stoppable,
     is_model_cached,
     get_torch_device,
+    manual_seed,
     combine_voice_prompts as _combine_voice_prompts,
     model_load_progress,
 )
 
 logger = logging.getLogger(__name__)
-
-# Used when an engine-level voice prompt is requested without a designed
-# profile behind it — mirrors QWEN_CV_DEFAULT_SPEAKER in the CustomVoice
-# backend. Deliberately plain so it reads as "unstyled" rather than as a
-# character.
-QWEN_VD_DEFAULT_DESIGN = "A clear, neutral voice with natural pacing."
 
 # HuggingFace repo IDs per model size. VoiceDesign ships 1.7B only.
 QWEN_VD_HF_REPOS = {
@@ -53,9 +50,8 @@ class QwenVoiceDesignBackend:
         self.device = self._get_device()
         self._current_model_size: Optional[str] = None
         # Without this, two concurrent generations can both see model is None
-        # and each load the 3.5 GB checkpoint. Same pattern as the Chatterbox
+        # and each load the 4.5 GB checkpoint. Same pattern as the Chatterbox
         # and TADA backends.
-        self._model_load_lock = asyncio.Lock()
 
     def _get_device(self) -> str:
         return get_torch_device(allow_xpu=True, allow_directml=True)
@@ -79,16 +75,12 @@ class QwenVoiceDesignBackend:
         if self.model is not None and self._current_model_size == model_size:
             return
 
-        async with self._model_load_lock:
-            # Re-check: another request may have finished loading while this
-            # one waited for the lock.
-            if self.model is not None and self._current_model_size == model_size:
-                return
-
-            if self.model is not None and self._current_model_size != model_size:
-                self.unload_model()
-
-            await asyncio.to_thread(self._load_model_sync, model_size)
+        await load_alone(
+            self,
+            lambda: self.model is not None and self._current_model_size == model_size,
+            self._load_model_sync,
+            model_size,
+        )
 
     # Alias for compatibility with the TTSBackend protocol
     load_model = load_model_async
@@ -130,6 +122,7 @@ class QwenVoiceDesignBackend:
         self.model_size = model_size
         logger.info("Qwen VoiceDesign %s loaded successfully", model_size)
 
+    @alone
     def unload_model(self) -> None:
         if self.model is not None:
             del self.model
@@ -151,14 +144,11 @@ class QwenVoiceDesignBackend:
         Create voice prompt for VoiceDesign.
 
         VoiceDesign doesn't use reference audio — the voice is described in
-        text. When called for a cloned profile (fallback), uses the neutral
-        default description. For designed profiles, the voice_prompt dict is
+        text. A cloned profile is refused: it would speak with another
+        voice. For designed profiles, the voice_prompt dict is
         built by the profile service and bypasses this method entirely.
         """
-        return {
-            "voice_type": "designed",
-            "design_prompt": QWEN_VD_DEFAULT_DESIGN,
-        }, False
+        raise ValueError("This engine has its own voices, it cannot speak with a recorded one.")
 
     async def combine_voice_prompts(
         self,
@@ -189,9 +179,10 @@ class QwenVoiceDesignBackend:
         Returns:
             Tuple of (audio_array, sample_rate)
         """
+        design_prompt = voice_prompt.get("design_prompt")
+        if not design_prompt:
+            raise ValueError("No voice was chosen.")
         await self.load_model_async(None)
-
-        design_prompt = voice_prompt.get("design_prompt") or QWEN_VD_DEFAULT_DESIGN
 
         # For this model `instruct` carries the voice identity itself, so the
         # profile's description has to lead. A per-request instruct is appended
@@ -204,9 +195,7 @@ class QwenVoiceDesignBackend:
 
         def _generate_sync():
             if seed is not None:
-                torch.manual_seed(seed)
-                if torch.cuda.is_available():
-                    torch.cuda.manual_seed(seed)
+                manual_seed(seed, self.device)
 
             lang_name = LANGUAGE_CODE_TO_NAME.get(language, "auto")
 
@@ -222,5 +211,5 @@ class QwenVoiceDesignBackend:
                 )
             return wavs[0], sample_rate
 
-        audio, sample_rate = await asyncio.to_thread(_generate_sync)
+        audio, sample_rate = await run_stoppable(_generate_sync, self.model.model.talker)
         return audio, sample_rate

@@ -1,4 +1,5 @@
 // API Types matching backend Pydantic models
+import type { AddedEngine } from '@/lib/addedModels';
 import type { LanguageCode } from '@/lib/constants/languages';
 
 export type VoiceType = 'cloned' | 'preset' | 'designed';
@@ -31,6 +32,11 @@ export interface VoiceProfileResponse {
   design_prompt?: string;
   default_engine?: string;
   recommended_model?: string | null;
+  /** Delivered with the application. */
+  included?: boolean;
+  /** What the voice speaks with when nothing else is asked, worked out by the server. */
+  own_engine?: GenerationRequest['engine'] | null;
+  own_model_size?: '1.7B' | '0.6B' | null;
   personality?: string | null;
   generation_count: number;
   sample_count: number;
@@ -47,7 +53,7 @@ export interface PersonalityTextResponse {
 export interface PresetVoice {
   voice_id: string;
   name: string;
-  gender: 'male' | 'female';
+  gender: 'male' | 'female' | null;
   language: string;
 }
 
@@ -83,7 +89,8 @@ export interface GenerationRequest {
     | 'chatterbox_turbo'
     | 'tada'
     | 'kokoro'
-    | 'omnivoice';
+    | 'omnivoice'
+    | AddedEngine;
   instruct?: string;
   /** When true and the profile has a personality prompt, input text is rewritten in-character before TTS. */
   personality?: boolean;
@@ -127,6 +134,8 @@ export interface GenerationResponse {
   generation_seconds?: number | null;
   /** Jobs ahead of this one in the generation queue; 0 while running. */
   queue_position?: number | null;
+  /** The timbre asked for with this sound; absent when an older version made it. */
+  effects_chain?: EffectConfig[] | null;
 }
 
 export interface HistoryQuery {
@@ -347,6 +356,8 @@ export interface CapabilityReadiness {
   display_name?: string | null;
   size_mb?: number | null;
   progress?: number | null;
+  /** Its download starts after the one running now. */
+  waiting?: boolean;
   remote: boolean;
   reason?: string | null;
   fix?: 'download' | 'retry' | 'choose_another' | null;
@@ -434,6 +445,39 @@ export interface ModelProgress {
   error?: string;
 }
 
+export interface AddedModel {
+  id?: string | null;
+  source: 'hub' | 'folder' | 'server' | 'app';
+  name: string;
+  family: string;
+  can: 'copy' | 'voices' | 'design';
+  voices: string[];
+  languages: string[];
+  size_mb: number;
+  licence?: string | null;
+  licence_url?: string | null;
+  commercial_use?: boolean | null;
+  repo?: string | null;
+  revision?: string | null;
+  folder?: string | null;
+  address?: string | null;
+  leaves_pc: boolean;
+  instruct: boolean;
+  has_key: boolean;
+}
+
+export interface AddModelRequest {
+  source: Exclude<AddedModel['source'], 'app'>;
+  /** Hugging Face name, folder or server address. */
+  place: string;
+  revision?: string;
+  name?: string;
+  model?: string;
+  voices?: string;
+  copies?: boolean;
+  leaving_accepted?: boolean;
+}
+
 export interface ModelStatus {
   model_name: string;
   display_name: string;
@@ -447,6 +491,7 @@ export interface ModelStatus {
   engine?: string;
   available?: boolean;
   unavailable_reason?: string;
+  added?: AddedModel | null; // set for a model added by the person or an engine of backend/engines
 }
 
 export interface HuggingFaceModelInfo {
@@ -679,7 +724,7 @@ export interface CloudStatus {
 
 /* ─── First-run setup ─────────────────────────────────────────────────── */
 
-export type SetupTierId = 'light' | 'balanced' | 'best';
+export type SetupTierId = 'included' | 'light' | 'balanced' | 'best';
 
 export interface SetupStatus {
   completed: boolean;

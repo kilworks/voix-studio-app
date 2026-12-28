@@ -8,6 +8,7 @@ the load ran offline or the network failed; the reason is only in the chain.
 import pytest
 from huggingface_hub.errors import LocalEntryNotFoundError
 
+from backend.utils import problems
 from backend.backends.base import hub_error_message, model_load_progress
 from backend.utils.tasks import get_task_manager
 
@@ -83,4 +84,4 @@ def test_model_load_progress_reports_and_raises_the_cause():
     assert str(raised.value).endswith("Cause: TimeoutError: read timed out")
     task = next(t for t in get_task_manager().get_active_downloads() if t.model_name == "hub-error-test-model")
     assert task.status == "error"
-    assert task.error.endswith("Cause: TimeoutError: read timed out")
+    assert task.error == problems.NETWORK

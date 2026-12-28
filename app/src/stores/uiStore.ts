@@ -1,18 +1,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-
-export type Theme = 'light' | 'dark' | 'system';
-
-function resolveTheme(theme: Theme): 'light' | 'dark' {
-  if (theme !== 'system') return theme;
-  if (typeof window === 'undefined') return 'dark';
-  return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-}
-
-function applyTheme(theme: Theme) {
-  if (typeof document === 'undefined') return;
-  document.documentElement.classList.toggle('dark', resolveTheme(theme) === 'dark');
-}
+import type { LinesModel, PickedModel } from '@/lib/voiceModel';
 
 // Draft state for the create voice profile form
 export interface ProfileFormDraft {
@@ -50,17 +38,12 @@ interface UIStore {
   selectedProfileId: string | null;
   setSelectedProfileId: (id: string | null) => void;
 
-  // Currently selected engine (synced from generation form)
-  selectedEngine: string;
-  setSelectedEngine: (engine: string) => void;
-
-  // Model size the generation form starts with, e.g. the starter tier's size after setup
-  selectedModelSize: '1.7B' | '0.6B' | '1B' | '3B' | null;
-  setSelectedModelSize: (size: '1.7B' | '0.6B' | '1B' | '3B' | null) => void;
-
-  // TTS model_name the generate form would use (drives Speech readiness)
-  selectedSpeechModel: string;
-  setSelectedSpeechModel: (modelName: string) => void;
+  // The model picked by hand. Which one speaks is decided in lib/voiceModel.ts, never kept here
+  pickedModel: PickedModel | null;
+  pickModel: (model: PickedModel) => void;
+  // The same on the game lines screen, for all its lines
+  linesModel: LinesModel | null;
+  pickLinesModel: (model: LinesModel | null) => void;
 
   // Selected voice in Voices tab inspector
   selectedVoiceId: string | null;
@@ -70,9 +53,6 @@ interface UIStore {
   profileFormDraft: ProfileFormDraft | null;
   setProfileFormDraft: (draft: ProfileFormDraft | null) => void;
 
-  // Theme
-  theme: Theme;
-  setTheme: (theme: Theme) => void;
 }
 
 export const useUIStore = create<UIStore>()(
@@ -92,14 +72,10 @@ export const useUIStore = create<UIStore>()(
       selectedProfileId: null,
       setSelectedProfileId: (id) => set({ selectedProfileId: id }),
 
-      selectedEngine: 'qwen',
-      setSelectedEngine: (engine) => set({ selectedEngine: engine }),
-
-      selectedModelSize: null,
-      setSelectedModelSize: (size) => set({ selectedModelSize: size }),
-
-      selectedSpeechModel: 'qwen-tts-1.7B',
-      setSelectedSpeechModel: (modelName) => set({ selectedSpeechModel: modelName }),
+      pickedModel: null,
+      pickModel: (model) => set({ pickedModel: model }),
+      linesModel: null,
+      pickLinesModel: (model) => set({ linesModel: model }),
 
       selectedVoiceId: null,
       setSelectedVoiceId: (id) => set({ selectedVoiceId: id }),
@@ -107,21 +83,12 @@ export const useUIStore = create<UIStore>()(
       profileFormDraft: null,
       setProfileFormDraft: (draft) => set({ profileFormDraft: draft }),
 
-      theme: 'system',
-      setTheme: (theme) => {
-        set({ theme });
-        applyTheme(theme);
-      },
     }),
     {
       name: 'voicebox-ui',
       partialize: (state) => ({
         selectedProfileId: state.selectedProfileId,
-        theme: state.theme,
       }),
-      onRehydrateStorage: () => (state) => {
-        if (state) applyTheme(state.theme);
-      },
     },
   ),
 );

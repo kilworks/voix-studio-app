@@ -10,7 +10,7 @@ from backend.backends import kokoro_backend
 @pytest.mark.parametrize("cached, fetched", [(False, 1), (True, 0)])
 def test_downloading_kokoro_brings_its_voices(monkeypatch, cached, fetched):
     import huggingface_hub
-    import kokoro
+    kokoro = pytest.importorskip("kokoro")  # not in the light environment of scripts/dev.py
 
     backend = kokoro_backend.KokoroTTSBackend()
     monkeypatch.setattr(backend, "_is_model_cached", lambda *a: cached)

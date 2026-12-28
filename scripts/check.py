@@ -1,8 +1,9 @@
 """Is this copy still right? No graphics card, no real voice.
 
     python scripts/check.py          the tests of what this copy adds (about 30 s)
-    python scripts/check.py --full   plus: the whole test suite, the types of the interface, and a sound
-                                     made by this script put through the real watermark and file writer
+    python scripts/check.py --full   plus: nothing private in the project, the whole test suite, the types and the
+                                     build of the interface, and a sound made by this script put through the real
+                                     watermark and file writer
 """
 
 import io
@@ -13,7 +14,15 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-OURS = ["backend.tests.test_review", "backend.tests.test_game_lines", "backend.tests.test_gpu_pack", "backend.tests.test_anyone"]
+OURS = ["backend.tests.test_review", "backend.tests.test_game_lines", "backend.tests.test_gpu_pack", "backend.tests.test_anyone",
+        "backend.tests.test_timbre", "backend.tests.test_sounds_stay", "backend.tests.test_problems",
+        "backend.tests.test_model_loading", "backend.tests.test_download_lock",
+        "backend.tests.test_right_voice", "backend.tests.test_data_path", "backend.tests.test_added_models",
+        "backend.tests.test_starter_voices", "backend.tests.test_diagnose", "backend.tests.test_model_sizes",
+        "scripts.test_parallel_build"]
+# written for pytest
+OURS_PYTEST = ["backend/tests/test_clips_rules.py", "backend/tests/test_clips_work.py",
+                "backend/tests/test_clips_components.py", "backend/tests/test_clips_weights.py"]
 ENV = dict(os.environ, CUDA_VISIBLE_DEVICES="-1", KMP_AFFINITY="disabled", HF_HUB_OFFLINE="1", PYTHONDONTWRITEBYTECODE="1")
 failed = []
 
@@ -59,7 +68,11 @@ def test_sound():
 
 
 run("tests of this copy", [sys.executable, "-W", "ignore", "-m", "unittest", *OURS])
+if "--full" not in sys.argv:  # --full runs them with all the others
+    run("voice from clips", [sys.executable, "-W", "ignore", "-m", "pytest", *OURS_PYTEST, "-q", "-p", "no:cacheprovider"])
 if "--full" in sys.argv:
+    run("the leak check sees leaks", [sys.executable, "scripts/check_leaks.py", "--test"])
+    run("nothing private", [sys.executable, "scripts/check_leaks.py"])
     # conftest.py marks what already fails on the official code, and what this copy changed on purpose
     run("all backend tests (pytest)", [sys.executable, "-W", "ignore", "-m", "pytest", "backend/tests", "-q", "-p", "no:cacheprovider"])
     bun = shutil.which("bun")
@@ -67,6 +80,7 @@ if "--full" in sys.argv:
         run("interface tests", [bun, "test", "app/src/lib"])
         tsc = next((ROOT / "node_modules").glob(".bun/typescript@*/node_modules/typescript/bin/tsc"), ROOT / "node_modules/typescript/bin/tsc")
         run("interface types", [bun, str(tsc), "-p", "app/tsconfig.json", "--noEmit"])
+        run("web build", [bun, "run", "build:web"])
     else:
         print("== interface skipped: bun is not installed")
     try:

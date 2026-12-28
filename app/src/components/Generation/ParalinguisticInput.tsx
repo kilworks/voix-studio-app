@@ -349,7 +349,7 @@ export const ParalinguisticInput = forwardRef<ParalinguisticInputRef, Paralingui
         {/* Placeholder */}
         {isEmpty && placeholder && (
           <div
-            className="pointer-events-none absolute inset-0 text-sm text-muted-foreground/60 px-3 py-2 select-none"
+            className="pointer-events-none absolute inset-0 text-sm text-muted-foreground px-3 py-2 select-none"
             aria-hidden
           >
             {placeholder}
@@ -419,7 +419,7 @@ export const ParalinguisticInput = forwardRef<ParalinguisticInputRef, Paralingui
                     className={cn(
                       'flex items-center gap-2 w-full px-3 py-1.5 text-sm text-left transition-colors',
                       i === menuIndex
-                        ? 'bg-accent/20 text-accent-foreground'
+                        ? 'bg-accent/20 text-accent'
                         : 'text-popover-foreground hover:bg-muted/50',
                     )}
                     onMouseDown={(e) => {

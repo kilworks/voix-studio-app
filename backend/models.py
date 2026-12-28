@@ -2,13 +2,25 @@
 Pydantic models for request/response validation.
 """
 
-from pydantic import BaseModel, Field, model_validator
-from typing import Any, Literal, Optional, List
+import json
+
+from pydantic import AfterValidator, BaseModel, BeforeValidator, Field, model_validator
+from typing import Annotated, Any, Literal, Optional, List
 from datetime import datetime
 
+from .utils.problems import explain
 from .utils.capture_chords import (
     default_push_to_talk_chord,
     default_toggle_to_talk_chord,
+)
+
+# A database made by an older version still holds raw messages
+ShownError = Annotated[Optional[str], AfterValidator(lambda error: explain(error) if error else error)]
+
+# the engines of this app, or one made for a model added by the person (services/added_models.py)
+ENGINE_PATTERN = (
+    "^(qwen|qwen_custom_voice|qwen_voice_design|luxtts|chatterbox|chatterbox_turbo|tada|kokoro|omnivoice"
+    "|added-[a-z0-9-]{1,44})$"
 )
 
 GenerationSource = Literal["mcp", "rest", "manual", "import", "personality_speak"]
@@ -47,6 +59,10 @@ class VoiceProfileResponse(BaseModel):
     design_prompt: Optional[str] = None
     default_engine: Optional[str] = None
     recommended_model: Optional[str] = None
+    included: bool = False  # delivered with the application
+    # what this voice speaks with when nothing else is asked: see services/profiles.own_model
+    own_engine: Optional[str] = None
+    own_model_size: Optional[str] = None
     personality: Optional[str] = None
     generation_count: int = 0
     sample_count: int = 0
@@ -90,7 +106,7 @@ class GenerationRequest(BaseModel):
     seed: Optional[int] = Field(None, ge=0)
     model_size: Optional[str] = Field(default="1.7B", pattern="^(1\\.7B|0\\.6B|1B|3B)$")
     instruct: Optional[str] = Field(None, max_length=500)
-    engine: Optional[str] = Field(default=None, pattern="^(qwen|qwen_custom_voice|qwen_voice_design|luxtts|chatterbox|chatterbox_turbo|tada|kokoro|omnivoice)$")
+    engine: Optional[str] = Field(default=None, pattern=ENGINE_PATTERN)
     personality: bool = Field(
         default=False,
         description="When true and the profile has a personality prompt, the input text is rewritten in-character before TTS.",
@@ -128,7 +144,7 @@ class GenerationResponse(BaseModel):
     engine: Optional[str] = "qwen"
     model_size: Optional[str] = None
     status: str = "completed"
-    error: Optional[str] = None
+    error: ShownError = None
     is_favorited: bool = False
     source: GenerationSource = "manual"
     created_at: datetime
@@ -163,11 +179,15 @@ class HistoryResponse(BaseModel):
     engine: Optional[str] = "qwen"
     model_size: Optional[str] = None
     status: str = "completed"
-    error: Optional[str] = None
+    error: ShownError = None
     is_favorited: bool = False
     created_at: datetime
     versions: Optional[List["GenerationVersionResponse"]] = None
     active_version_id: Optional[str] = None
+    # The effects asked for with this sound; None when it was made by an older version
+    effects_chain: Annotated[
+        Optional[List["EffectConfig"]], BeforeValidator(lambda raw: json.loads(raw) if isinstance(raw, str) else raw)
+    ] = None
     # How long the last successful run took, in seconds.
     generation_seconds: Optional[float] = None
     # Jobs ahead of this one in the generation queue; 0 while running.
@@ -370,7 +390,7 @@ class MCPClientBindingResponse(BaseModel):
     profile_id: Optional[str] = None
     default_engine: Optional[str] = Field(
         None,
-        pattern="^(qwen|qwen_custom_voice|qwen_voice_design|luxtts|chatterbox|chatterbox_turbo|tada|kokoro|omnivoice)$",
+        pattern=ENGINE_PATTERN,
     )
     default_personality: bool = False
     last_seen_at: Optional[datetime] = None
@@ -389,7 +409,7 @@ class MCPClientBindingUpsert(BaseModel):
     profile_id: Optional[str] = None
     default_engine: Optional[str] = Field(
         None,
-        pattern="^(qwen|qwen_custom_voice|qwen_voice_design|luxtts|chatterbox|chatterbox_turbo|tada|kokoro|omnivoice)$",
+        pattern=ENGINE_PATTERN,
     )
     default_personality: bool = False
 
@@ -408,7 +428,7 @@ class SpeakRequest(BaseModel):
     )
     engine: Optional[str] = Field(
         None,
-        pattern="^(qwen|qwen_custom_voice|qwen_voice_design|luxtts|chatterbox|chatterbox_turbo|tada|kokoro|omnivoice)$",
+        pattern=ENGINE_PATTERN,
     )
     personality: Optional[bool] = Field(
         None,
@@ -557,6 +577,7 @@ class CapabilityReadiness(BaseModel):
     display_name: Optional[str] = None
     size_mb: Optional[int] = None  # expected download size
     progress: Optional[float] = None  # 0-100 while downloading, when known
+    waiting: bool = False  # downloading, but behind another download
     remote: bool = False  # served by a custom endpoint, nothing to download
     reason: Optional[str] = None  # one sentence for banners and disabled buttons
     fix: Optional[Literal["download", "retry", "choose_another"]] = None
@@ -597,6 +618,29 @@ class FilesystemHealthResponse(BaseModel):
     directories: List[DirectoryCheck]
 
 
+class AddedModel(BaseModel):
+    """What the screen says of a model added by the person, or about to be."""
+
+    id: Optional[str] = None
+    source: Literal["hub", "folder", "server", "app"]  # « app »: an engine of backend/engines
+    name: str
+    family: str
+    can: Literal["copy", "voices", "design"]
+    voices: List[str] = []
+    languages: List[str] = []
+    size_mb: int = 0
+    licence: Optional[str] = None
+    licence_url: Optional[str] = None
+    commercial_use: Optional[bool] = None
+    repo: Optional[str] = None
+    revision: Optional[str] = None
+    folder: Optional[str] = None
+    address: Optional[str] = None
+    leaves_pc: bool = False
+    instruct: bool = False  # reads a tone written in words
+    has_key: bool = False  # the key itself never leaves the vault
+
+
 class ModelStatus(BaseModel):
     """Response model for model status."""
 
@@ -612,6 +656,7 @@ class ModelStatus(BaseModel):
     engine: Optional[str] = None
     available: bool = True
     unavailable_reason: Optional[str] = None
+    added: Optional[AddedModel] = None
 
 
 class ModelStatusListResponse(BaseModel):
@@ -981,7 +1026,7 @@ class SetupCompleteRequest(BaseModel):
     """Mark first-run setup finished or skipped."""
 
     skipped: bool = False
-    starter_tier: Optional[str] = Field(default=None, pattern="^(light|balanced|best)$")
+    starter_tier: Optional[str] = Field(default=None, pattern="^(included|light|balanced|best)$")
     starter_profile_id: Optional[str] = None
 
 
@@ -1014,7 +1059,7 @@ class SetupTierVoice(BaseModel):
 class SetupTier(BaseModel):
     """A starter-voice tier offered in the setup wizard."""
 
-    id: str  # light | balanced | best
+    id: str  # included | light | balanced | best
     models: List[SetupTierModel]
     voice: SetupTierVoice
     total_mb: float
@@ -1038,3 +1083,11 @@ class SetupCheckResponse(BaseModel):
     tiers: List[SetupTier]
     recommended_tier: Optional[str] = None
     checked_at: datetime
+
+
+class ReportScreen(BaseModel):
+    """What the screen knows when a person asks for the problem report."""
+
+    page: str = Field(default="", max_length=200)
+    error: str = Field(default="", max_length=2000)
+    errors: List[str] = Field(default_factory=list, max_length=20)

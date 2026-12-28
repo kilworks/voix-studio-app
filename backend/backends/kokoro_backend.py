@@ -15,7 +15,6 @@ Languages supported (via misaki G2P):
   - Chinese (z) — requires misaki[zh]
 """
 
-import asyncio
 import logging
 import os
 from typing import Optional
@@ -23,8 +22,10 @@ from typing import Optional
 import numpy as np
 
 from . import TTSBackend
+from ..utils.model_lock import alone, load_alone, run_alone
 from .base import (
     get_torch_device,
+    manual_seed,
     combine_voice_prompts as _combine_voice_prompts,
     model_load_progress,
 )
@@ -34,9 +35,6 @@ logger = logging.getLogger(__name__)
 # HuggingFace repo for model + voice detection
 KOKORO_HF_REPO = "hexgrad/Kokoro-82M"
 KOKORO_SAMPLE_RATE = 24000
-
-# Default voice if none specified
-KOKORO_DEFAULT_VOICE = "af_heart"
 
 # All available Kokoro voices: (voice_id, display_name, gender, lang_code)
 KOKORO_VOICES = [
@@ -162,7 +160,7 @@ class KokoroTTSBackend:
         """Load the Kokoro model."""
         if self._model is not None:
             return
-        await asyncio.to_thread(self._load_model_sync)
+        await load_alone(self, self.is_loaded, self._load_model_sync)
 
     def _load_model_sync(self):
         """Synchronous model loading."""
@@ -201,6 +199,7 @@ class KokoroTTSBackend:
 
         return self._pipelines[kokoro_lang]
 
+    @alone
     def unload_model(self) -> None:
         """Unload model to free memory."""
         if self._model is not None:
@@ -225,15 +224,11 @@ class KokoroTTSBackend:
         Create voice prompt for Kokoro.
 
         Kokoro doesn't do traditional voice cloning from arbitrary audio.
-        When called for a cloned profile (fallback), uses the default voice.
+        A cloned profile is refused: it would speak with another voice.
         For preset profiles, the voice_prompt dict is built by the profile
         service and bypasses this method entirely.
         """
-        return {
-            "voice_type": "preset",
-            "preset_engine": "kokoro",
-            "preset_voice_id": KOKORO_DEFAULT_VOICE,
-        }, False
+        raise ValueError("This engine has its own voices, it cannot speak with a recorded one.")
 
     async def combine_voice_prompts(
         self,
@@ -266,17 +261,16 @@ class KokoroTTSBackend:
         Returns:
             Tuple of (audio_array, sample_rate)
         """
+        voice_name = voice_prompt.get("preset_voice_id") or voice_prompt.get("kokoro_voice")
+        if not voice_name:
+            raise ValueError("No voice was chosen.")
         await self.load_model()
-
-        voice_name = voice_prompt.get("preset_voice_id") or voice_prompt.get("kokoro_voice") or KOKORO_DEFAULT_VOICE
 
         def _generate_sync():
             import torch
 
             if seed is not None:
-                torch.manual_seed(seed)
-                if torch.cuda.is_available():
-                    torch.cuda.manual_seed(seed)
+                manual_seed(seed, self.device)
 
             pipeline = self._get_pipeline(language)
 
@@ -305,4 +299,4 @@ class KokoroTTSBackend:
             audio = trim_tts_output(audio, sample_rate=KOKORO_SAMPLE_RATE, max_internal_silence_ms=None)
             return audio, KOKORO_SAMPLE_RATE
 
-        return await asyncio.to_thread(_generate_sync)
+        return await run_alone(_generate_sync)

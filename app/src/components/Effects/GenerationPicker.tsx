@@ -41,7 +41,7 @@ export function GenerationPicker({ selectedId, onSelect, className }: Generation
         <Button
           variant="outline"
           size="sm"
-          className={cn('h-8 justify-between gap-2 text-xs font-normal', className)}
+          className={cn('h-8 min-w-0 justify-between gap-2 text-xs font-normal', className)}
         >
           {selectedGeneration ? (
             <span className="truncate">

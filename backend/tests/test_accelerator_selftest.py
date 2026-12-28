@@ -46,7 +46,7 @@ def make_torch(
     built_cuda="12.8",
     hip=None,
     capability=(8, 9),
-    arch_list=("sm_75", "sm_80", "sm_86", "sm_89", "sm_90", "sm_100", "sm_120"),
+    arch_list=("sm_75", "sm_80", "sm_86", "sm_90", "sm_100", "sm_120"),  # torch 2.11.0+cu128 on Windows
     free_mb=20000,
     op=None,
     mps_available=False,
@@ -65,7 +65,6 @@ def make_torch(
         is_available=lambda: cuda_available,
         get_device_name=lambda _i=0: "Fake GPU",
         get_device_capability=lambda _i=0: capability,
-        _get_arch_list=lambda: list(arch_list),
         get_arch_list=lambda: list(arch_list),
         is_bf16_supported=lambda: capability[0] >= 8,
         mem_get_info=lambda _i=0: (free_mb * 1024 * 1024, 24000 * 1024 * 1024),
@@ -162,7 +161,6 @@ def test_rocm_gpu_without_kernels_falls_back_before_any_kernel_launch(monkeypatc
     monkeypatch.setattr(accelerator.platform, "system", lambda: "Linux")
     torch = use_torch(monkeypatch, built_cuda=None, hip="7.2", arch_list=ROCM_7_2_ARCHS, gcn_arch="gfx1010:xnack-")
     # torch exposes only the public getter; the private CUDA-path name must not be needed.
-    del torch.cuda._get_arch_list
     report = accelerator.run_self_test()
 
     assert torch.probe_calls == []

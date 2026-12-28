@@ -1,7 +1,8 @@
-"""The processor server as delivered, alone, really loads every model family offered and uses it.
+"""The processor server as delivered, alone, really loads a model and says a sentence with it.
 
-    python scripts/try_server.py <server exe> <models folder>            # models already there, part of the build
-    python scripts/try_server.py <server exe> <empty folder> --fresh     # as on a new PC
+    python scripts/try_server.py <server exe> <models folder>            # the small voice model, already there: part of the build
+    python scripts/try_server.py <server exe> <empty folder> --fresh     # every family, as on a new PC
+    python scripts/try_server.py <server exe> <empty folder> --fresh kokoro    # the same, for one family
 
 ``--fresh``: one family at a time, the server downloads it itself into the empty folder, is started again with
 the network cut for it alone, makes its sentence, and the download is deleted. No graphics card is used.
@@ -156,18 +157,20 @@ def download(call, name: str) -> None:
     print(f"{name}: downloaded in {time.time() - started:.0f} s", flush=True)
 
 
-def main(exe: str, models: str, fresh: bool = False) -> None:
+def main(exe: str, models: str, fresh: bool = False, only: str = "") -> None:
+    families = [f for f in FAMILIES if only in ("", f[0])]
+    if not families:
+        raise SystemExit(f"unknown family: {only}")
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as data:
         if not fresh:
             with serve(exe, models, data, offline=True) as call:
                 ids = voices(call)
-                for _, engine, size in FAMILIES:
-                    use(call, ids, engine, size)
+                use(call, ids, "qwen", "0.6B")
         else:
             if os.path.isdir(models) and os.listdir(models):
                 raise SystemExit("--fresh needs an empty folder")
             ids = None
-            for name, engine, size in FAMILIES:
+            for name, engine, size in families:
                 folder = os.path.join(models, name)
                 os.makedirs(folder)
                 with serve(exe, folder, data, offline=False) as call:
@@ -176,8 +179,8 @@ def main(exe: str, models: str, fresh: bool = False) -> None:
                 with serve(exe, folder, data, offline=True) as call:
                     use(call, ids, engine, size)
                 shutil.rmtree(folder, ignore_errors=True)
-    print("server trial passed: every model family offered loads and works on the processor")
+    print("server trial passed:", "every model family offered" if fresh else "the small voice model", "works")
 
 
 if __name__ == "__main__":
-    main(sys.argv[1], sys.argv[2], "--fresh" in sys.argv)
+    main(sys.argv[1], sys.argv[2], "--fresh" in sys.argv, "".join(sys.argv[4:5]))

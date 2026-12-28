@@ -56,7 +56,7 @@ def nvrtc_builtins_binaries() -> list[str]:
     return args
 
 
-def build_server(cuda=False, rocm=False):
+def build_server(cuda=False, rocm=False, folder=Path(__file__).parent):
     """Build Python server as standalone binary.
 
     Args:
@@ -167,7 +167,13 @@ def build_server(cuda=False, rocm=False):
             "--hidden-import",
             "backend.services.cuda",
             "--hidden-import",
+            "backend.services.engine_download",
+            "--hidden-import",
             "backend.services.speakers",
+            "--hidden-import",
+            "backend.services.speed_test",
+            "--add-data",
+            f"hardware_rules.json{os.pathsep}backend",
             *(
                 ["--add-data", f"assets/ve.safetensors{os.pathsep}backend/assets"]  # relative: keeps the generated spec free of this PC's paths
                 if (Path(__file__).parent / "assets" / "ve.safetensors").is_file()
@@ -180,7 +186,7 @@ def build_server(cuda=False, rocm=False):
             "--hidden-import",
             "backend.utils.synthetic",
             "--hidden-import",
-            "backend.gpu_pack",
+            "backend.pack_pin",
             "--hidden-import",
             "backend.services.gpu_setup",
             "--hidden-import",
@@ -356,6 +362,9 @@ def build_server(cuda=False, rocm=False):
             # which transformers itself imports lazily.
             "--collect-submodules",
             "transformers.models.dac",
+            # What laughs, shouts or plays music in a clip (backend/clips/components.py), found by its name too
+            "--collect-submodules",
+            "transformers.models.audio_spectrogram_transformer",
             "--collect-submodules",
             "transformers.models.hubert",
             # Reference-audio preprocessing (silence trimming) in
@@ -578,8 +587,8 @@ def build_server(cuda=False, rocm=False):
     elif not cuda and not rocm:
         logger.info("Building for non-Apple Silicon platform - PyTorch only")
 
-    dist_dir = str(backend_dir / "dist")
-    build_dir = str(backend_dir / "build")
+    dist_dir = str(folder / "dist")
+    build_dir = str(folder / "build")
 
     args.extend(
         [
@@ -780,10 +789,10 @@ def build_server(cuda=False, rocm=False):
             )
 
 
-    logger.info("Binary built in %s", backend_dir / "dist" / binary_name)
+    logger.info("Binary built in %s", folder / "dist" / binary_name)
 
 
-def build_shim():
+def build_shim(folder=Path(__file__).parent):
     """Build the voicebox-mcp stdio shim as a tiny standalone binary.
 
     This is the bridge for MCP clients that only speak stdio — it proxies
@@ -855,8 +864,8 @@ def build_shim():
         "mcp",
     ]
 
-    dist_dir = str(backend_dir / "dist")
-    build_dir = str(backend_dir / "build")
+    dist_dir = str(folder / "dist")
+    build_dir = str(folder / "build")
     args.extend(
         [
             "--distpath",
@@ -870,7 +879,7 @@ def build_shim():
 
     os.chdir(backend_dir)
     PyInstaller.__main__.run(args)
-    logger.info("Shim built: %s", backend_dir / "dist" / "voicebox-mcp")
+    logger.info("Shim built: %s", folder / "dist" / "voicebox-mcp")
 
 
 if __name__ == "__main__":
@@ -890,9 +899,15 @@ if __name__ == "__main__":
         action="store_true",
         help="Build the voicebox-mcp stdio shim binary instead of the server",
     )
+    parser.add_argument(
+        "--folder",
+        type=lambda path: Path(path).resolve(),
+        default=Path(__file__).resolve().parent,
+        help="Where build/ and dist/ go; two builds at the same time need two folders",
+    )
     cli_args = parser.parse_args()
     if cli_args.shim:
-        build_shim()
+        build_shim(cli_args.folder)
     else:
-        build_server(cuda=cli_args.cuda, rocm=cli_args.rocm)
+        build_server(cuda=cli_args.cuda, rocm=cli_args.rocm, folder=cli_args.folder)
 

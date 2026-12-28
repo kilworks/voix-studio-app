@@ -106,7 +106,7 @@ export function StoryChatItem({
       {/* Content */}
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-2 mb-2">
-          <span className="font-medium text-sm truncate">
+          <span className="font-display text-sm text-white truncate">
             {item.engine === 'import' ? item.text : item.profile_name}
           </span>
           {item.engine !== 'import' && (

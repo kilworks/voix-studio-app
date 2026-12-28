@@ -40,6 +40,7 @@ DEVICE_PREFERENCES = ("auto", "cpu", "cuda", "xpu", "directml", "mps", "mlx")
 # Probe budget per device. Generous because the first CUDA call also pays for
 # context creation and, on a cold driver, PTX JIT.
 PROBE_TIMEOUT_SECONDS = 30.0
+RETRY_SECONDS = 2.0
 
 # Rough working set of the default model (Qwen3-TTS 1.7B in bf16). Below this
 # the GPU is still usable for smaller engines, so it is a warning, not a fail.
@@ -303,8 +304,8 @@ def _probe_cuda(result: SelfTestResult) -> None:
             arch_list = []
         result.details["arch_list"] = arch_list
         sm_archs = sorted(int(a[3:]) for a in arch_list if a.startswith("sm_") and a[3:].isdigit())
+        cc = major * 10 + minor
         if arch_list and not kernels_for(arch_list, major, minor):
-            cc = major * 10 + minor
             if sm_archs and cc < sm_archs[0]:
                 fix = (
                     "This GPU is older than the oldest architecture the bundled CUDA build supports "
@@ -458,6 +459,16 @@ def _run_with_timeout(fn: Callable[[], None], timeout: float) -> None:
 
 
 def _probe(result: SelfTestResult, timeout: float) -> SelfTestResult:
+    result = _probe_once(result, timeout)
+    if result.device == "cuda" and result.reason_code == "op_failed":
+        # seen once in 11 real starts, on a busy PC, and passed seconds later in the same process: cause unknown
+        logger.warning("Trying the %s self-test once more", result.kind)
+        time.sleep(RETRY_SECONDS)
+        result = _probe_once(SelfTestResult(kind=result.kind, device=result.device, name=result.name), timeout)
+    return result
+
+
+def _probe_once(result: SelfTestResult, timeout: float) -> SelfTestResult:
     started = time.perf_counter()
     try:
         _run_with_timeout(lambda: _PROBES[result.device](result), timeout)
@@ -574,6 +585,23 @@ def blocked_reason(device: str, wait: float = PROBE_TIMEOUT_SECONDS + 5) -> Opti
     if result is not None and result.status == "failed":
         return result.reason or result.reason_code
     return None
+
+
+def give_up_card(reason_code: str, reason: str) -> None:
+    """The card failed during real work: every next load goes to the processor until a new self-test.
+
+    Nothing to do when another request that failed on the same card already said so. Blocking.
+    """
+    if _started:
+        _done.wait(PROBE_TIMEOUT_SECONDS + 5)  # a self-test in progress would erase the verdict
+    device = get_report()["selected"]
+    if device == "cpu":
+        return
+    with _lock:
+        result = _results[device]
+        result.status, result.reason_code, result.reason = "failed", reason_code, reason
+        result.suggested_fix = "Close other apps that use the GPU, then run the self-test again."
+    logger.warning("%s gave up during work (%s), falling back to CPU", device, reason)
 
 
 def reset() -> None:

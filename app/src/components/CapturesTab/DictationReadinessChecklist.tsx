@@ -38,7 +38,7 @@ function ChecklistRow({ icon, title, description, ready, action }: RowProps) {
         {ready ? (
           <CheckCircle2 className="h-5 w-5 text-accent" />
         ) : (
-          <Circle className="h-5 w-5 text-muted-foreground/50" />
+          <Circle className="h-5 w-5 text-muted-foreground" />
         )}
       </div>
       <div className="flex-1 min-w-0 space-y-1">

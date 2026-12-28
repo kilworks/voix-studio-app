@@ -13,7 +13,6 @@ causal LM generates speech via flow-matching diffusion.
 24kHz output, bf16 inference on CUDA, fp32 on CPU.
 """
 
-import asyncio
 import logging
 import threading
 from typing import ClassVar, List, Optional, Tuple
@@ -21,6 +20,7 @@ from typing import ClassVar, List, Optional, Tuple
 import numpy as np
 
 from . import TTSBackend
+from ..utils.model_lock import alone, load_alone, run_alone
 from .base import (
     is_model_cached,
     get_torch_device,
@@ -72,7 +72,6 @@ class HumeTadaBackend:
         self.encoder = None
         self.model_size = "1B"  # default to 1B
         self._device = None
-        self._model_load_lock = asyncio.Lock()
 
     def _get_device(self) -> str:
         # Force CPU on macOS — MPS has issues with flow matching
@@ -96,14 +95,12 @@ class HumeTadaBackend:
         """Load the TADA model and encoder."""
         if self.model is not None and self.model_size == model_size:
             return
-        async with self._model_load_lock:
-            if self.model is not None and self.model_size == model_size:
-                return
-            # Unload existing model if switching sizes
-            if self.model is not None:
-                self.unload_model()
-            self.model_size = model_size
-            await asyncio.to_thread(self._load_model_sync, model_size)
+        await load_alone(
+            self,
+            lambda: self.model is not None and self.model_size == model_size,
+            self._load_model_sync,
+            model_size,
+        )
 
     def _load_model_sync(self, model_size: str = "1B"):
         """Synchronous model loading with progress tracking."""
@@ -200,8 +197,10 @@ class HumeTadaBackend:
             self.model = TadaForCausalLM.from_pretrained(repo, config=config, torch_dtype=model_dtype).to(device)
             self.model.eval()
 
+        self.model_size = model_size
         logger.info(f"HumeAI TADA {model_size} loaded successfully on {device}")
 
+    @alone
     def unload_model(self) -> None:
         """Unload model and encoder to free memory."""
         if self.model is not None:
@@ -280,7 +279,7 @@ class HumeTadaBackend:
                     prompt_dict[field_name] = val
             return prompt_dict
 
-        encoded = await asyncio.to_thread(_encode_sync)
+        encoded = await run_alone(_encode_sync)
 
         if cache_key:
             cache_voice_prompt(cache_key, encoded)
@@ -365,4 +364,4 @@ class HumeTadaBackend:
 
             return audio, 24000
 
-        return await asyncio.to_thread(_generate_sync)
+        return await run_alone(_generate_sync)

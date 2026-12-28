@@ -36,6 +36,7 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/components/ui/use-toast';
+import { addedName } from '@/lib/addedModels';
 import { apiClient } from '@/lib/api/client';
 import type { EffectConfig, PresetVoice, VoiceType } from '@/lib/api/types';
 import { LANGUAGE_CODES, LANGUAGE_OPTIONS, type LanguageCode } from '@/lib/constants/languages';
@@ -62,6 +63,7 @@ import {
 } from '@/lib/utils/referenceAudio';
 import { usePlatform } from '@/platform/PlatformContext';
 import { useServerStore } from '@/stores/serverStore';
+import { useStudioStore } from '@/stores/studioStore';
 import { type ProfileFormDraft, useUIStore } from '@/stores/uiStore';
 import { AudioSampleRecording } from './AudioSampleRecording';
 import { AudioSampleSystem } from './AudioSampleSystem';
@@ -160,7 +162,7 @@ export function ProfileForm() {
   const { toast } = useToast();
   const [voiceSource, setVoiceSource] = useState<'clone' | 'builtin' | 'design'>('clone');
   const [designPrompt, setDesignPrompt] = useState<string>('');
-  const [sampleMode, setSampleMode] = useState<'upload' | 'record' | 'system'>('record');
+  const [sampleMode, setSampleMode] = useState<'upload' | 'record' | 'system'>('upload');
   const [audioDuration, setAudioDuration] = useState<number | null>(null);
   const [isValidatingAudio, setIsValidatingAudio] = useState(false);
   const [avatarPreview, setAvatarPreview] = useState<string | null>(null);
@@ -317,9 +319,19 @@ export function ProfileForm() {
   const isSampleBasedProfile = isCreating
     ? voiceSource === 'clone'
     : editingProfile?.voice_type !== 'preset' && editingProfile?.voice_type !== 'designed';
-  const availableDefaultEngines = DEFAULT_ENGINE_OPTIONS.filter(
-    (option) => !isSampleBasedProfile || !PRESET_ONLY_ENGINES.has(option.value),
-  );
+  const { data: modelStatus } = useQuery({
+    queryKey: ['modelStatus'],
+    queryFn: () => apiClient.getModelStatus(),
+  });
+  const addedModels = (modelStatus?.models ?? []).filter((m) => m.added);
+  const availableDefaultEngines = [
+    ...DEFAULT_ENGINE_OPTIONS.filter(
+      (option) => !isSampleBasedProfile || !PRESET_ONLY_ENGINES.has(option.value),
+    ),
+    ...addedModels
+      .filter((m) => !isSampleBasedProfile || m.added?.can === 'copy')
+      .map((m) => ({ value: m.model_name, label: m.display_name })),
+  ];
   const unavailableEngines = useUnavailableEngines();
 
   // Show recording errors
@@ -412,7 +424,7 @@ export function ProfileForm() {
         referenceText: undefined,
         avatarFile: undefined,
       });
-      setSampleMode('record');
+      setSampleMode('upload');
       setAvatarPreview(null);
       setDesignPrompt('');
     }
@@ -420,12 +432,13 @@ export function ProfileForm() {
 
   useEffect(() => {
     if (
+      modelStatus &&
       defaultEngine &&
       !availableDefaultEngines.some((option) => option.value === defaultEngine)
     ) {
       setDefaultEngine('');
     }
-  }, [availableDefaultEngines, defaultEngine]);
+  }, [availableDefaultEngines, defaultEngine, modelStatus]);
 
   useEffect(() => {
     if (!selectedPresetVoiceId) {
@@ -634,6 +647,7 @@ export function ProfileForm() {
           }
         }
 
+        useStudioStore.getState().change({ profileId: profile.id, chain: null }); // ready to speak at once
         toast({
           title: t('profileForm.toast.profileCreated'),
           description: t('profileForm.toast.profileCreatedBuiltin', { name: data.name }),
@@ -679,6 +693,7 @@ export function ProfileForm() {
           }
         }
 
+        useStudioStore.getState().change({ profileId: profile.id, chain: null }); // ready to speak at once
         toast({
           title: t('profileForm.toast.profileCreated'),
           description: t('profileForm.toast.profileCreatedDesigned', { name: data.name }),
@@ -799,7 +814,8 @@ export function ProfileForm() {
             }
           }
 
-          toast({
+          useStudioStore.getState().change({ profileId: profile.id, chain: null }); // ready to speak at once
+        toast({
             title: t('profileForm.toast.profileCreated'),
             description: t('profileForm.toast.profileCreatedSample', { name: data.name }),
           });
@@ -903,6 +919,18 @@ export function ProfileForm() {
     }
   }
 
+  // Said before the button is pressed, not one refusal after the other
+  const [typedName, saidText] = [form.watch('name'), form.watch('referenceText')];
+  const stillNeeded =
+    editingProfileId || voiceSource !== 'clone'
+      ? []
+      : [
+          !selectedFile && t('profileForm.needed.file'),
+          !saidText?.trim() && t('profileForm.needed.text'),
+          !typedName?.trim() && t('profileForm.needed.name'),
+          !consent && t('profileForm.needed.consent'),
+        ].filter(Boolean);
+
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent className="max-w-none w-screen h-screen left-0 top-0 translate-x-0 translate-y-0 rounded-none p-6 overflow-hidden">
@@ -937,7 +965,7 @@ export function ProfileForm() {
                       referenceText: '',
                       avatarFile: undefined,
                     });
-                    setSampleMode('record');
+                    setSampleMode('upload');
                     setDesignPrompt('');
                   }}
                 >
@@ -961,7 +989,7 @@ export function ProfileForm() {
                           <button
                             type="button"
                             onClick={() => setVoiceSource('clone')}
-                            className={`inline-flex items-center gap-2 px-3 py-1.5 text-sm rounded-md transition-colors ${
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-bold rounded-md transition-colors ${
                               voiceSource === 'clone'
                                 ? 'bg-accent text-accent-foreground shadow-sm'
                                 : 'text-muted-foreground hover:text-foreground'
@@ -973,7 +1001,7 @@ export function ProfileForm() {
                           <button
                             type="button"
                             onClick={() => setVoiceSource('builtin')}
-                            className={`inline-flex items-center gap-2 px-3 py-1.5 text-sm rounded-md transition-colors ${
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-bold rounded-md transition-colors ${
                               voiceSource === 'builtin'
                                 ? 'bg-accent text-accent-foreground shadow-sm'
                                 : 'text-muted-foreground hover:text-foreground'
@@ -985,7 +1013,7 @@ export function ProfileForm() {
                           <button
                             type="button"
                             onClick={() => setVoiceSource('design')}
-                            className={`inline-flex items-center gap-2 px-3 py-1.5 text-sm rounded-md transition-colors ${
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-bold rounded-md transition-colors ${
                               voiceSource === 'design'
                                 ? 'bg-accent text-accent-foreground shadow-sm'
                                 : 'text-muted-foreground hover:text-foreground'
@@ -1041,6 +1069,13 @@ export function ProfileForm() {
                               <SelectContent>
                                 <SelectItem value="kokoro">Kokoro 82M</SelectItem>
                                 <SelectItem value="qwen_custom_voice">Qwen CustomVoice</SelectItem>
+                                {addedModels
+                                  .filter((m) => !!m.added?.voices.length)
+                                  .map((m) => (
+                                    <SelectItem key={m.model_name} value={m.model_name}>
+                                      {m.display_name}
+                                    </SelectItem>
+                                  ))}
                               </SelectContent>
                             </Select>
                           </FormItem>
@@ -1062,15 +1097,17 @@ export function ProfileForm() {
                                   }}
                                   className={`text-left px-3 py-2 rounded-md border text-sm transition-colors ${
                                     selectedPresetVoiceId === voice.voice_id
-                                      ? 'border-accent bg-accent/10 text-accent-foreground'
+                                      ? 'border-accent bg-accent/10 text-accent'
                                       : 'border-border hover:bg-muted'
                                   }`}
                                 >
                                   <div className="font-medium">{voice.name}</div>
                                   <div className="flex gap-1.5 mt-0.5">
-                                    <Badge variant="outline" className="text-[10px] h-4 px-1">
-                                      {voice.gender}
-                                    </Badge>
+                                    {voice.gender && (
+                                      <Badge variant="outline" className="text-[10px] h-4 px-1">
+                                        {voice.gender}
+                                      </Badge>
+                                    )}
                                     <Badge variant="outline" className="text-[10px] h-4 px-1">
                                       {voice.language}
                                     </Badge>
@@ -1221,7 +1258,7 @@ export function ProfileForm() {
                               )?.name ?? editingProfile.preset_voice_id}
                             </div>
                             <Badge variant="secondary" className="text-xs">
-                              {editingProfile.preset_engine}
+                              {addedName(editingProfile.preset_engine ?? '')}
                             </Badge>
                           </div>
                           {(() => {
@@ -1230,9 +1267,11 @@ export function ProfileForm() {
                             );
                             return voice ? (
                               <div className="flex gap-1.5">
-                                <Badge variant="outline" className="text-xs">
-                                  {voice.gender}
-                                </Badge>
+                                {voice.gender && (
+                                  <Badge variant="outline" className="text-xs">
+                                    {voice.gender}
+                                  </Badge>
+                                )}
                                 <Badge variant="outline" className="text-xs">
                                   {voice.language}
                                 </Badge>
@@ -1262,7 +1301,7 @@ export function ProfileForm() {
                             {designPrompt.length}/{MAX_DESIGN_PROMPT_LENGTH}
                           </p>
                           <Badge variant="secondary" className="text-xs">
-                            {editingProfile.default_engine}
+                            {addedName(editingProfile.default_engine ?? '')}
                           </Badge>
                         </div>
                         <p className="text-xs text-muted-foreground">
@@ -1279,6 +1318,31 @@ export function ProfileForm() {
 
                 {/* Right column: Profile info */}
                 <div className="space-y-4 overflow-y-auto min-h-0">
+                  <FormField
+                    control={form.control}
+                    name="name"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>{t('profileForm.fields.name')}</FormLabel>
+                        <FormControl>
+                          <Input placeholder={t('profileForm.fields.namePlaceholder')} {...field} />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+
+                  {!editingProfileId && (
+                    <label className="flex min-h-12 cursor-pointer items-center gap-3 border border-input px-3 py-2" htmlFor="voice-consent">
+                      <Checkbox id="voice-consent" className="h-5 w-5" checked={consent} onCheckedChange={setConsent} />
+                      {t('profileForm.consent')}
+                    </label>
+                  )}
+                  <details open={!!editingProfileId} className="border-t pt-3">
+                    <summary className="cursor-pointer rounded-md py-1 font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                      {t('profileForm.more')}
+                    </summary>
+                    <div className="space-y-4 pt-3">
                   {/* Avatar Upload */}
                   <FormField
                     control={form.control}
@@ -1301,14 +1365,16 @@ export function ProfileForm() {
                               </div>
                               <button
                                 type="button"
+                                aria-label={t('profileForm.avatar.choose')}
                                 onClick={() => avatarInputRef.current?.click()}
-                                className="absolute inset-0 rounded-full bg-accent/60 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center cursor-pointer"
+                                className="absolute inset-0 rounded-full bg-accent/60 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity flex items-center justify-center cursor-pointer"
                               >
                                 <Edit2 className="h-6 w-6 text-accent-foreground" />
                               </button>
                               {(avatarPreview || editingProfile?.avatar_path) && (
                                 <button
                                   type="button"
+                                  aria-label={t('profileForm.avatar.remove')}
                                   onClick={handleRemoveAvatar}
                                   disabled={deleteAvatar.isPending}
                                   className="absolute bottom-0 right-0 h-6 w-6 rounded-full bg-background/60 backdrop-blur-sm text-muted-foreground flex items-center justify-center hover:bg-background/80 hover:text-foreground transition-colors shadow-sm border border-border/50"
@@ -1325,20 +1391,6 @@ export function ProfileForm() {
                               className="hidden"
                             />
                           </div>
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-
-                  <FormField
-                    control={form.control}
-                    name="name"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>{t('profileForm.fields.name')}</FormLabel>
-                        <FormControl>
-                          <Input placeholder={t('profileForm.fields.namePlaceholder')} {...field} />
                         </FormControl>
                         <FormMessage />
                       </FormItem>
@@ -1471,6 +1523,8 @@ export function ProfileForm() {
                       />
                     </div>
                   )}
+                    </div>
+                  </details>
                 </div>
               </div>
 
@@ -1480,17 +1534,17 @@ export function ProfileForm() {
                     {t('profileForm.severalSpeakers')}
                   </p>
                 )}
-                {!editingProfileId && (
-                  <label className="mr-auto flex items-center gap-2 text-sm" htmlFor="voice-consent">
-                    <Checkbox id="voice-consent" checked={consent} onCheckedChange={setConsent} />
-                    {t('profileForm.consent')}
-                  </label>
+                {!!stillNeeded.length && (
+                  <p role="status" className="mr-auto">
+                    {t('profileForm.needed.label', { list: stillNeeded.join(', ') })}
+                  </p>
                 )}
-                <Button type="button" variant="outline" onClick={() => handleOpenChange(false)}>
+                <Button type="button" variant="ghost" onClick={() => handleOpenChange(false)}>
                   {t('common.cancel')}
                 </Button>
                 <Button
                   type="submit"
+                  variant={stillNeeded.length ? 'outline' : 'default'}
                   disabled={
                     createProfile.isPending || updateProfile.isPending || addSample.isPending
                   }

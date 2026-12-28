@@ -90,6 +90,8 @@ from . import __version__, config, database
 from .services import tts, transcribe, llm
 from .database import get_db
 from .utils.platform_detect import get_backend_type
+from .utils import problems
+from .utils.model_lock import MODEL_LOCK
 from .utils.progress import get_progress_manager
 from .utils.request_guard import configure_request_security
 # Re-exported for backwards compatibility with callers importing it from here.
@@ -100,9 +102,6 @@ from .routes import register_routers
 
 def create_app() -> FastAPI:
     """Create and configure the FastAPI application."""
-    from .services import report
-
-    report.install()
     from .utils.hf_offline_patch import stay_offline
 
     stay_offline()
@@ -141,6 +140,7 @@ def create_app() -> FastAPI:
         lifespan=lifespan,
     )
 
+    problems.install(application)  # before CORS, which must also sign these answers
     configure_request_security(application)
     application.add_middleware(ClientIdMiddleware)
     register_routers(application)
@@ -234,7 +234,10 @@ async def _run_startup(application: FastAPI) -> None:
     import platform
     import sys
 
-    logger.info("Voicebox v%s starting up", __version__)
+    from . import diagnose
+
+    diagnose.open_log(config.get_data_dir())
+    logger.info("Voix Studio v%s starting up", __version__)
     logger.info(
         "Python %s on %s %s (%s)",
         sys.version.split()[0],
@@ -296,6 +299,13 @@ async def _run_startup(application: FastAPI) -> None:
 
     backend_type = get_backend_type()
     logger.info("Backend: %s", backend_type.upper())
+    from .services.engine_download import log_set_aside
+
+    log_set_aside()
+    if torch.version.cuda:
+        from .services.gpu_setup import use_best_card
+
+        use_best_card()
     logger.info("GPU: %s", _get_gpu_status())
 
     from .backends.base import check_cuda_compatibility
@@ -326,6 +336,17 @@ async def _run_startup(application: FastAPI) -> None:
 
     create_background_task(idle.watch())
 
+    from .services import starter_voices
+
+    starter_voices.start()
+
+    from .clips import work
+
+    try:
+        work.clean()
+    except OSError as error:  # a folder that cannot be read never stops the start
+        logger.warning("The voices from clips could not be cleaned: %s", type(error).__name__)
+
     try:
         progress_manager = get_progress_manager()
         progress_manager._set_main_loop(asyncio.get_running_loop())
@@ -347,6 +368,9 @@ async def _run_startup(application: FastAPI) -> None:
 async def _run_shutdown() -> None:
     """Unload models on lifespan exit."""
     logger.info("Voicebox server shutting down...")
+    if not MODEL_LOCK.acquire(timeout=2):
+        return  # a model works: leaving frees its memory just as well
+    MODEL_LOCK.release()
     try:
         tts.unload_tts_model()
     except Exception:

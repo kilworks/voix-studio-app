@@ -265,15 +265,15 @@ export function EffectsDetail() {
 
   return (
     <div className="flex flex-col h-full min-h-0">
-      <div className="flex items-center justify-between mb-4">
-        <h2 className="text-lg font-semibold">
+      <div className="flex items-center justify-between gap-3 mb-4">
+        <h2 className="font-display text-lg text-white min-w-0 truncate">
           {isCreatingNew
             ? t('effects.detail.newTitle')
             : isBuiltIn
               ? presetName
               : t('effects.detail.editTitle')}
         </h2>
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-2">
           {!isBuiltIn && !isCreatingNew && (
             <>
               <Button

@@ -17,6 +17,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
+from backend.utils import problems
 from backend.backends import base, get_model_config
 from backend.database import Base, get_db
 from backend.services import readiness
@@ -210,7 +211,7 @@ def test_cached_model_load_failure_is_error_until_a_load_succeeds(hf_cache, db):
     assert speech["state"] == "error"
     assert speech["fix"] == "retry"
     assert "failed to load" in speech["reason"]
-    assert "qwen-tts is too old" in speech["reason"]
+    assert problems.UNKNOWN in speech["reason"]
 
     with base.model_load_progress("kokoro", is_cached=True):
         pass

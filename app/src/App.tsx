@@ -1,13 +1,13 @@
 import { RouterProvider } from '@tanstack/react-router';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import voiceboxLogo from '@/assets/voicebox-logo.png';
+import { DebugButton, DebugDialog } from '@/components/DebugWithAi/DebugWithAi';
 import { DictateWindow } from '@/components/DictateWindow/DictateWindow';
+import { RoundLogo } from '@/components/RoundLogo';
 import { SetupWizard } from '@/components/SetupWizard/SetupWizard';
 import ShinyText from '@/components/ShinyText';
 import { TitleBarDragRegion } from '@/components/TitleBarDragRegion';
 import { useAutoUpdater } from '@/hooks/useAutoUpdater';
-import { useThemeSync } from '@/hooks/useThemeSync';
 import { apiClient } from '@/lib/api/client';
 import { useChordSync } from '@/lib/hooks/useChordSync';
 import { TOP_SAFE_AREA_PADDING } from '@/lib/constants/ui';
@@ -53,7 +53,6 @@ const LOADING_MESSAGES = [
 ];
 
 function App() {
-  useThemeSync();
 
   // The dictate window runs in a separate Tauri webview that must skip
   // server bootstrap (the main window owns that lifecycle) and render only
@@ -62,7 +61,12 @@ function App() {
   if (isDictateView()) {
     return <DictateWindow />;
   }
-  return <MainApp />;
+  return (
+    <>
+      <MainApp />
+      <DebugDialog />
+    </>
+  );
 }
 
 function MainApp() {
@@ -223,21 +227,14 @@ function MainApp() {
     return (
       <div
         className={cn(
-          'min-h-screen bg-background flex items-center justify-center',
+          'min-h-screen flex items-center justify-center',
           TOP_SAFE_AREA_PADDING,
         )}
       >
         <TitleBarDragRegion />
         <div className="text-center space-y-6">
-          <div className="flex justify-center relative">
-            <div className="absolute inset-0 flex items-center justify-center">
-              <div className="w-48 h-48 rounded-full bg-accent/20 blur-3xl" />
-            </div>
-            <img
-              src={voiceboxLogo}
-              alt="Voicebox"
-              className="w-48 h-48 object-contain animate-fade-in-scale relative z-10"
-            />
+          <div className="flex justify-center">
+            <RoundLogo className="h-36 w-36 animate-fade-in-scale border-[6px] text-5xl" />
           </div>
           {startupError ? (
             <div className="animate-fade-in-delayed max-w-md mx-auto space-y-3">
@@ -257,6 +254,15 @@ function MainApp() {
               >
                 {t('readiness.actions.retry')}
               </button>
+              <div>
+                <DebugButton
+                  error={
+                    startupError === 'portTaken'
+                      ? t('readiness.serverDown.portTaken')
+                      : startupError
+                  }
+                />
+              </div>
             </div>
           ) : (
             <div className="animate-fade-in-delayed">
@@ -275,7 +281,7 @@ function MainApp() {
   }
 
   if (!setupResolved) {
-    return <div className="min-h-screen bg-background" />;
+    return <div className="min-h-screen" />;
   }
 
   if (setupOpen) {

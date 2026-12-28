@@ -5,13 +5,13 @@ Wraps the LuxTTS (ZipVoice) model for zero-shot voice cloning.
 ~1GB VRAM, 48kHz output, 150x realtime on CPU.
 """
 
-import asyncio
 import logging
 from typing import Optional, Tuple
 
 import numpy as np
 
 from . import TTSBackend
+from ..utils.model_lock import alone, load_alone, run_alone
 from .base import (
     is_model_cached,
     get_torch_device,
@@ -79,7 +79,7 @@ class LuxTTSBackend:
         if self.model is not None:
             return
 
-        await asyncio.to_thread(self._load_model_sync)
+        await load_alone(self, self.is_loaded, self._load_model_sync)
 
     def _load_model_sync(self):
         model_name = "luxtts"
@@ -107,6 +107,7 @@ class LuxTTSBackend:
 
         logger.info("LuxTTS loaded successfully")
 
+    @alone
     def unload_model(self) -> None:
         """Unload model to free memory."""
         if self.model is not None:
@@ -149,7 +150,7 @@ class LuxTTSBackend:
                 rms=0.01,
             )
 
-        encoded = await asyncio.to_thread(_encode_sync)
+        encoded = await run_alone(_encode_sync)
 
         if cache_key:
             cache_voice_prompt(cache_key, encoded)
@@ -213,4 +214,4 @@ class LuxTTSBackend:
                 audio = wav.detach().cpu().numpy().squeeze()
             return audio, 48000
 
-        return await asyncio.to_thread(_generate_sync)
+        return await run_alone(_generate_sync)

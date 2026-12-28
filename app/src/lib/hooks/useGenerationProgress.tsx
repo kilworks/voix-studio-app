@@ -1,11 +1,10 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
-import { ToastAction } from '@/components/ui/toast';
+import { useTranslation } from 'react-i18next';
 import { useToast } from '@/components/ui/use-toast';
 import { apiClient } from '@/lib/api/client';
 import { useGenerationSettings } from '@/lib/hooks/useSettings';
-import { condenseError } from '@/lib/utils/errorText';
-import { useGenerationStore } from '@/stores/generationStore';
+import { foundRunning, useGenerationStore } from '@/stores/generationStore';
 import { usePlayerStore } from '@/stores/playerStore';
 
 interface GenerationStatusEvent {
@@ -20,12 +19,17 @@ interface GenerationStatusEvent {
 // main-window AudioPlayer. Skip autoplay here to avoid double-playback.
 const AGENT_SOURCES = new Set(['mcp', 'rest']);
 
+// Each one holds a connection, and a page gets six per server: following a whole batch at once left
+// none for anything else, and the screen froze. The queue makes one sound at a time, two are enough.
+const FOLLOWED = 2;
+
 /**
- * Subscribes to SSE for all pending generations. When a generation completes,
+ * Subscribes to SSE for the next pending generations. When a generation completes,
  * invalidates the history query, removes it from pending, and auto-plays
  * if the player is idle.
  */
 export function useGenerationProgress() {
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const pendingIds = useGenerationStore((s) => s.pendingGenerationIds);
@@ -70,6 +74,7 @@ export function useGenerationProgress() {
     // Open SSE connections for new pending IDs
     for (const id of pendingIds) {
       if (currentSources.has(id)) continue;
+      if (currentSources.size >= FOLLOWED) break;
 
       const url = apiClient.getGenerationStatusUrl(id);
       const source = new EventSource(url);
@@ -121,9 +126,19 @@ export function useGenerationProgress() {
             // Skip agent-initiated sources — the floating pill window
             // plays those itself.
             const isAgentSpeak = data.source ? AGENT_SOURCES.has(data.source) : false;
-            if (autoplayRef.current && !isPlayingRef.current && !isAgentSpeak) {
+            if (
+              autoplayRef.current &&
+              !isPlayingRef.current &&
+              !isAgentSpeak &&
+              !apiClient.stopped.has(id) &&
+              !foundRunning.has(id)
+            ) {
               const genAudioUrl = apiClient.getAudioUrl(id);
-              setAudioWithAutoPlay(genAudioUrl, id, '', '');
+              apiClient
+                .getGeneration(id)
+                .then((sound) => sound.text.slice(0, 50))
+                .catch(() => '')
+                .then((title) => setAudioWithAutoPlay(genAudioUrl, id, '', title));
             }
           } else if (data.status === 'failed' || data.status === 'not_found') {
             source.close();
@@ -132,42 +147,12 @@ export function useGenerationProgress() {
             removePendingStoryAdd(id);
 
             queryClient.refetchQueries({ queryKey: ['history'] });
+            if (data.error === 'Generation cancelled') return; // asked for: not a failure
 
-            const condensed = condenseError(data.error || 'An error occurred during generation');
             toast({
-              title: data.status === 'not_found' ? 'Generation not found' : 'Generation failed',
-              description: condensed.truncated
-                ? `${condensed.display}\n\n(${condensed.omitted} more characters — copy for the full error, or see Settings → Logs)`
-                : condensed.display,
+              title: t(data.status === 'not_found' ? 'studio.result.lost' : 'studio.result.failed'),
+              description: data.error,
               variant: 'destructive',
-              // Only offered when there is more to read than what is shown, so
-              // the common short error keeps a plain toast.
-              action: condensed.truncated ? (
-                <ToastAction
-                  altText="Copy the full error text"
-                  onClick={() => {
-                    // Two ways this fails: the Clipboard API is absent outside
-                    // a secure context (property access throws), or writeText
-                    // rejects because permission was denied. The try/catch
-                    // covers both, so the click never becomes an unhandled
-                    // rejection and the user is told nothing was copied.
-                    void (async () => {
-                      try {
-                        await navigator.clipboard.writeText(condensed.full);
-                      } catch {
-                        toast({
-                          title: 'Could not copy',
-                          description:
-                            'Clipboard unavailable. The full error is in Settings → Logs.',
-                          variant: 'destructive',
-                        });
-                      }
-                    })();
-                  }}
-                >
-                  Copy
-                </ToastAction>
-              ) : undefined,
             });
           }
         } catch {

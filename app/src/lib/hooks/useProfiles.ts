@@ -11,6 +11,20 @@ export function useProfiles() {
   });
 }
 
+/** The voices delivered with the application come in the background: the list follows until they are all there. */
+export function useStarterVoices() {
+  const queryClient = useQueryClient();
+  return useQuery({
+    queryKey: ['starter-voices'],
+    queryFn: async () => {
+      const { state } = await apiClient.getStarterVoices();
+      if (state !== 'none') queryClient.invalidateQueries({ queryKey: ['profiles'] });
+      return state;
+    },
+    refetchInterval: (query) => (query.state.data === 'loading' ? 1500 : false),
+  });
+}
+
 export function useProfile(profileId: string) {
   return useQuery({
     queryKey: ['profiles', profileId],

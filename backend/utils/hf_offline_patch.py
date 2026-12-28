@@ -52,7 +52,17 @@ _thread_modes = threading.local()
 _stay_offline = False
 
 
-def _set_flags(offline: bool) -> None:
+class _ByThread:
+    """The offline flag while a download runs: true in a thread that reads a model from the disk, false elsewhere.
+
+    The flags belong to the whole process. Without this, a model already on the disk would wait for the download.
+    """
+
+    def __bool__(self) -> bool:
+        return bool(_mode_stack()) and _mode_stack()[-1]
+
+
+def _set_flags(offline) -> None:
     import huggingface_hub.constants
 
     huggingface_hub.constants.HF_HUB_OFFLINE = offline
@@ -136,20 +146,31 @@ def force_offline_if_cached(is_cached: bool, model_label: str = ""):
         )
     stack.append(is_cached)
     try:
+        if _stay_offline:
+            with _offline_cv:
+                _uncached_active += not is_cached
+                _set_flags(_ByThread() if _uncached_active else True)
+            _reset_hf_sessions()
+            try:
+                yield
+            finally:
+                with _offline_cv:
+                    _uncached_active -= not is_cached
+                    if not _uncached_active:
+                        _set_flags(True)
+                _reset_hf_sessions()
+            return
+
         if not is_cached:
             with _offline_cv:
                 while _offline_refcount > 0:
                     _offline_cv.wait()
                 _uncached_active += 1
-                if _stay_offline:
-                    _set_flags(False)
             try:
                 yield
             finally:
                 with _offline_cv:
                     _uncached_active -= 1
-                    if _stay_offline and _uncached_active == 0:
-                        _set_flags(True)
                     _offline_cv.notify_all()
             return
 

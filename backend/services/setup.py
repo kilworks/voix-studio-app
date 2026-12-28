@@ -73,6 +73,25 @@ STARTER_TIERS: tuple[StarterTier, ...] = (
 )
 
 
+def _size_here(advised: str) -> str:
+    """The other size, when it is the one on this PC: the graphics engine arrives after the voices, and asks for no second
+    download in the middle of the setup."""
+    from ..backends import get_model_config
+    from ..backends.base import is_model_cached
+
+    here = [size for size in ("1.7B", "0.6B") if is_model_cached(get_model_config(f"qwen-tts-{size}").hf_repo_id)]
+    return here[0] if here and advised not in here else advised
+
+
+def included_voices_tier(db: Session, size: str) -> StarterTier | None:
+    """What the voices delivered with the application need. None when this copy has none, or they were all deleted."""
+    from . import starter_voices
+
+    if starter_voices.state != "loading" and not db.query(DBVoiceProfile.id).filter_by(included=True).first():
+        return None
+    return StarterTier("included", (f"qwen-tts-{size}",), engine="qwen", voice_id="", voice_name="", model_size=size)
+
+
 def get_tier(tier_id: str) -> StarterTier | None:
     return next((t for t in STARTER_TIERS if t.id == tier_id), None)
 
@@ -81,7 +100,8 @@ def get_tier(tier_id: str) -> StarterTier | None:
 
 
 def _has_existing_data(db: Session) -> bool:
-    return any(db.query(model.id).first() is not None for model in (DBVoiceProfile, DBGeneration, DBCapture))
+    own_voices = db.query(DBVoiceProfile.id).filter(DBVoiceProfile.included.is_(False))  # ours prove nothing
+    return any(q.first() is not None for q in (own_voices, db.query(DBGeneration.id), db.query(DBCapture.id)))
 
 
 def get_state(db: Session) -> DBSetupState:
@@ -201,7 +221,7 @@ def _ram_total_mb() -> float | None:
 
 def _disk_free_mb(path: Path) -> float | None:
     try:
-        return round(shutil.disk_usage(str(_existing_ancestor(path))).free / (1024 * 1024), 1)
+        return round(shutil.disk_usage(str(_existing_ancestor(path))).free / 1e6, 1)
     except OSError:
         return None
 
@@ -358,13 +378,15 @@ def _tier_payload(tier: StarterTier, free_mb: float | None, online: bool) -> mod
 
 
 def recommend_tier(tiers: list[models.SetupTier], accelerator: str | None, ram_total_mb: float | None) -> str | None:
-    """CPU or under 8 GB RAM → Light; a working GPU → Balanced.
+    """The included voices, when there are some. Else CPU or under 8 GB RAM → Light; a working GPU → Balanced.
 
     Falls back to the first tier that can be used when the preferred one is
     disabled (no disk, offline without it cached).
     """
     low_ram = ram_total_mb is not None and ram_total_mb < BALANCED_MIN_RAM_MB
     preferred = "balanced" if accelerator and not low_ram else "light"
+    if not low_ram and any(t.id == "included" for t in tiers):
+        preferred = "included"
     usable = [t for t in tiers if t.disabled_reason is None]
     if any(t.id == preferred for t in usable):
         return preferred
@@ -374,7 +396,7 @@ def recommend_tier(tiers: list[models.SetupTier], accelerator: str | None, ram_t
     return usable[0].id if usable else None
 
 
-async def run_check(refresh: bool = False) -> models.SetupCheckResponse:
+async def run_check(db: Session, refresh: bool = False) -> models.SetupCheckResponse:
     from .gpu_setup import nvidia, recommended_size
 
     import asyncio
@@ -387,7 +409,9 @@ async def run_check(refresh: bool = False) -> models.SetupCheckResponse:
         asyncio.to_thread(_probe_network), _detect_accelerator(refresh)
     )
 
-    tiers = [_tier_payload(t, free_mb, online) for t in STARTER_TIERS]
+    size = recommended_size(await asyncio.to_thread(nvidia))
+    included = included_voices_tier(db, _size_here(size))
+    tiers = [_tier_payload(t, free_mb, online) for t in ((included,) if included else ()) + STARTER_TIERS]
     light = next(t for t in tiers if t.id == "light")
 
     probes: list[models.SetupProbe] = [
@@ -412,7 +436,7 @@ async def run_check(refresh: bool = False) -> models.SetupCheckResponse:
                 if free_mb < light.remaining_mb + DISK_HEADROOM_MB
                 else "warn"
             ),
-            value=f"{free_mb / 1024:.1f} GB free" if free_mb is not None else None,
+            value=f"{free_mb / 1000:.1f} GB free" if free_mb is not None else None,
             detail={"free_mb": free_mb, "path": str(cache_dir)},
         ),
         models.SetupProbe(
@@ -452,10 +476,10 @@ async def run_check(refresh: bool = False) -> models.SetupCheckResponse:
         cache_dir=str(cache_dir),
         online=online,
         tiers=tiers,
-        # an NVIDIA card counts before its engine is installed: the model follows its memory
+        # an NVIDIA card counts once its engine is installed: the model follows its memory
         recommended_tier=recommend_tier(
             tiers,
-            accel["kind"] or ("cuda" if recommended_size(nvidia()) == "1.7B" else None),
+            accel["kind"] or ("cuda" if size == "1.7B" else None),
             ram_total_mb,
         ),
         checked_at=datetime.now(UTC),

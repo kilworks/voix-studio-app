@@ -168,7 +168,11 @@ export function useStarterDownload() {
       }, STATUS_POLL_MS);
 
       try {
-        for (const track of tracks.current.filter((m) => !m.done)) {
+        // one already running, before the window was closed or reloaded, is only followed
+        const running = (await apiClient.getActiveTasks()).downloads
+          .filter((d) => d.status === 'downloading')
+          .map((d) => d.model_name);
+        for (const track of tracks.current.filter((m) => !m.done && !running.includes(m.name))) {
           await apiClient.triggerModelDownload(track.name);
         }
       } catch (e) {

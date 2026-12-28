@@ -1,4 +1,3 @@
-import { useEffect } from 'react';
 import i18n from '@/i18n';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useQueryClient } from '@tanstack/react-query';
@@ -11,35 +10,25 @@ import { LANGUAGE_CODES, type LanguageCode } from '@/lib/constants/languages';
 import { useGeneration } from '@/lib/hooks/useGeneration';
 import { READINESS_QUERY_KEY } from '@/lib/hooks/useReadiness';
 import { useGenerationSettings } from '@/lib/hooks/useSettings';
+import { useSpeechModel } from '@/lib/hooks/useSpeechModel';
 import { useGenerationStore } from '@/stores/generationStore';
-import { useUIStore } from '@/stores/uiStore';
 
 const generationSchema = z.object({
   text: z.string().min(1, '').max(50000),
   language: z.enum(LANGUAGE_CODES as [LanguageCode, ...LanguageCode[]]),
   seed: z.number().int().optional(),
-  modelSize: z.enum(['1.7B', '0.6B', '1B', '3B']).optional(),
   instruct: z.string().max(500).optional(),
-  engine: z
-    .enum([
-      'qwen',
-      'qwen_custom_voice',
-      'qwen_voice_design',
-      'luxtts',
-      'chatterbox',
-      'chatterbox_turbo',
-      'tada',
-      'kokoro',
-      'omnivoice',
-    ])
-    .optional(),
   personality: z.boolean().optional(),
 });
 
 export type GenerationFormValues = z.infer<typeof generationSchema>;
 
 interface UseGenerationFormOptions {
-  onSuccess?: (generationId: string) => void;
+  onSuccess?: (generationId: string, all: string[]) => void;
+  /** Shows the refusal itself, instead of a message that goes away. */
+  onRefused?: (reason: string) => void;
+  /** Keep the text after sending it, to change a setting and make it again. */
+  keepText?: boolean;
   defaultValues?: Partial<GenerationFormValues>;
   getEffectsChain?: () => EffectConfig[] | undefined;
 }
@@ -52,8 +41,7 @@ export function useGenerationForm(options: UseGenerationFormOptions = {}) {
   const maxChunkChars = genSettings?.max_chunk_chars ?? 800;
   const crossfadeMs = genSettings?.crossfade_ms ?? 50;
   const normalizeAudio = genSettings?.normalize_audio ?? true;
-  const selectedEngine = useUIStore((state) => state.selectedEngine);
-  const selectedModelSize = useUIStore((state) => state.selectedModelSize);
+  const model = useSpeechModel();
   const queryClient = useQueryClient();
 
   const form = useForm<GenerationFormValues>({
@@ -62,18 +50,11 @@ export function useGenerationForm(options: UseGenerationFormOptions = {}) {
       text: '',
       language: 'en',
       seed: undefined,
-      modelSize: selectedModelSize ?? '1.7B',
       instruct: '',
-      engine: (selectedEngine as GenerationFormValues['engine']) || 'qwen',
       personality: false,
       ...options.defaultValues,
     },
   });
-
-  // the model recommended for this card arrives after the form is built
-  useEffect(() => {
-    if (selectedModelSize) form.setValue('modelSize', selectedModelSize);
-  }, [selectedModelSize, form]);
 
   async function handleSubmit(
     data: GenerationFormValues,
@@ -88,10 +69,9 @@ export function useGenerationForm(options: UseGenerationFormOptions = {}) {
       return;
     }
 
+    const all: string[] = [];
     try {
-      const engine = data.engine || 'qwen';
-      const hasModelSizes =
-        engine === 'qwen' || engine === 'qwen_custom_voice' || engine === 'tada';
+      const { engine } = model;
       const supportsInstruct = engineSupportsInstruct(engine);
       const effectsChain = options.getEffectsChain?.();
       // This now returns immediately with status="generating"
@@ -100,40 +80,48 @@ export function useGenerationForm(options: UseGenerationFormOptions = {}) {
         text: data.text,
         language: data.language,
         seed: data.seed,
-        model_size: hasModelSizes ? data.modelSize : undefined,
+        model_size: model.size,
         engine,
         instruct: supportsInstruct ? data.instruct || undefined : undefined,
         personality: data.personality || undefined,
         max_chunk_chars: maxChunkChars,
         crossfade_ms: crossfadeMs,
         normalize: normalizeAudio,
-        effects_chain: effectsChain?.length ? effectsChain : undefined,
+        // an empty chain is a choice (« no effects »); undefined follows the voice
+        effects_chain: effectsChain,
         // A missing model shows the readiness banner; it is never fetched silently.
         require_downloaded: true,
       };
       // Each take is its own generation, so each can be kept or thrown away
       let result = await generation.mutateAsync(request);
+      all.push(result.id);
       addPendingGeneration(result.id);
       for (let take = 1; take < takes; take++) {
         result = await generation.mutateAsync({ ...request, seed: undefined });
+        all.push(result.id);
         addPendingGeneration(result.id);
       }
 
       // Reset form immediately — user can start typing again
       form.reset({
-        text: '',
+        text: options.keepText ? data.text : '',
         language: data.language,
         seed: undefined,
-        modelSize: data.modelSize,
         instruct: '',
-        engine: data.engine,
         personality: data.personality,
       });
-      options.onSuccess?.(result.id);
+      options.onSuccess?.(result.id, all);
     } catch (error) {
+      // the versions accepted before the refusal are being made: show them
+      if (all.length) options.onSuccess?.(all[all.length - 1], all);
       queryClient.invalidateQueries({ queryKey: READINESS_QUERY_KEY });
+      queryClient.invalidateQueries({ queryKey: ['server', 'health'] });
+      if (options.onRefused) {
+        options.onRefused(error instanceof Error ? error.message : '');
+        return;
+      }
       toast({
-        title: i18n.t('gameLines.problems.failed'),
+        title: i18n.t('studio.result.failed'),
         description: error instanceof Error ? error.message : undefined,
         variant: 'destructive',
       });
@@ -142,6 +130,7 @@ export function useGenerationForm(options: UseGenerationFormOptions = {}) {
 
   return {
     form,
+    model,
     handleSubmit,
     isPending: generation.isPending,
   };
