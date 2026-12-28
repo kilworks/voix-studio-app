@@ -5,6 +5,7 @@ import http.server
 import io
 import json
 import logging
+import sys
 import tempfile
 import threading
 import unittest
@@ -179,7 +180,7 @@ class AddedModels(unittest.TestCase):
 
                 with (
                     mock.patch.object(backend, "_get_model_path", return_value=str(self.folder)),
-                    mock.patch("kokoro.KModel", return_value=fake_model),
+                    mock.patch.dict(sys.modules, kokoro=SimpleNamespace(KModel=lambda **_: fake_model)),  # not installed by `dev`
                     mock.patch("safetensors.torch.load_file", side_effect=fake_load),
                     self.assertRaises(ValueError) as caught,
                 ):

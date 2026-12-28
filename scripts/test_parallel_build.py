@@ -303,7 +303,7 @@ class _C: _cuda_getArchFlags = staticmethod(lambda: {' '.join(promised['architec
         calls = self.root / "calls"
         shutil.rmtree(calls, ignore_errors=True)
         calls.mkdir()
-        env = dict(os.environ, PATH=f"{self.root / 'bin'};{os.environ['PATH']}")
+        env = dict(os.environ, PATH=f"{self.root / 'bin'};{os.environ['PATH']}", PYTHONUTF8="1")  # read as UTF-8 below
         done = subprocess.run([PY, "scripts/build_windows.py", *(["--gpu-python", self.python] if graphics else []), "--cpu-python", self.python,
                                "--gpl-sources", self.root / "gpl.tar.gz", "--out", self.out, "--models", self.root,
                                "--work", self.root / "work", *(["--starter-voices", voices] if voices else [])], cwd=self.repo, env=env, capture_output=True, encoding="utf-8",
