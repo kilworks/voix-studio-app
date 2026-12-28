@@ -1,5 +1,9 @@
 # Voix Studio
 
+### [Download for Windows](https://github.com/kilworks/voix-studio-app/releases/download/v0.8.0/Voix.Studio_0.8.0_x64-setup.exe)
+
+Version 0.8.0, 556 MB, free. Windows 10 or 11, 64-bit, no graphics card needed. Windows may warn you because the file is not signed: "More info", then "Run anyway".
+
 A Windows desktop app that makes a voice say a typed text. It was made for game teams: import a table of lines, give a
 voice to each character, listen, keep the best take, export the sounds. Everything runs on your own PC.
 
